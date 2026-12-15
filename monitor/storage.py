@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS segments (
     text TEXT NOT NULL,
     level TEXT NOT NULL DEFAULT 'none',
     source TEXT NOT NULL DEFAULT 'unknown',
-    member TEXT
+    member TEXT,
+    suspect_hallucination INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS line_pushes (
     id INTEGER PRIMARY KEY,
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS alerts (
 _MIGRATIONS = (
     ("segments", "source", "TEXT NOT NULL DEFAULT 'unknown'"),
     ("segments", "member", "TEXT"),
+    ("segments", "suspect_hallucination", "INTEGER NOT NULL DEFAULT 0"),
     ("alerts", "source", "TEXT NOT NULL DEFAULT 'unknown'"),
     ("alerts", "reason", "TEXT"),
     ("alerts", "member", "TEXT"),
@@ -103,14 +105,24 @@ class Store:
 
     def add_segment(self, session_id: int, start: float, end: float,
                     text: str, level: str = "none",
-                    source: str = "unknown", member: str | None = None) -> int:
+                    source: str = "unknown", member: str | None = None,
+                    suspect: bool = False) -> int:
         cur = self.conn.execute(
             "INSERT INTO segments (session_id, start_sec, end_sec, text,"
-            " level, source, member) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (session_id, start, end, text, level, source, member),
+            " level, source, member, suspect_hallucination)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, start, end, text, level, source, member,
+             1 if suspect else 0),
         )
         self.conn.commit()
         return int(cur.lastrowid)
+
+    def suspect_segments(self, session_id: int) -> list[tuple]:
+        """疑似 ASR 幻聽（重複迴圈/黑名單句）的段落，供會後核對清單。"""
+        return self.conn.execute(
+            "SELECT start_sec, text FROM segments"
+            " WHERE session_id = ? AND suspect_hallucination = 1"
+            " ORDER BY start_sec", (session_id,)).fetchall()
 
     def add_alert(self, session_id: int, segment_id: int | None, level: str,
                   start: float, keywords: list[str], divisions: list[str],

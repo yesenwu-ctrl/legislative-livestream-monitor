@@ -269,6 +269,16 @@ class CliValidationTests(unittest.TestCase):
         args = parser.parse_args(["--file", "x.m4a"])
         self.assertEqual(args.vad, "auto")
 
+    def test_silero_missing_is_explicit_error(self):
+        parser = build_parser()
+        args = parser.parse_args(["--file", "x.m4a", "--vad", "silero"])
+        with mock.patch("monitor.segment.silero_available",
+                        return_value=False):
+            with redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit):
+                validate_args(parser, args)
+        self.assertIn("silero-vad", err.getvalue())
+
     def test_text_file_ignored_flags_rejected(self):
         parser = build_parser()
         for extra in (["--max-seconds", "60"], ["--no-asr"]):
@@ -868,8 +878,9 @@ class WhisperHallucinationTests(unittest.TestCase):
         loop = find_repetition_loop(t)
         self.assertIsNotNone(loop)
         self.assertTrue(is_hallucination(t))
+        # 規格：折疊為一次（不整段丟棄），保留真實發言
         cleaned = clean_hallucination(t)
-        self.assertNotIn("我們要來自討論", cleaned)
+        self.assertEqual(cleaned.count("我們要來自討論"), 1)
         self.assertIn("第52案", cleaned)
 
     def test_normal_short_repeats_not_flagged(self):
@@ -951,3 +962,74 @@ class SileroStreamSegmenterTests(unittest.TestCase):
         from monitor.segment import SileroStreamSegmenter
         seg = SileroStreamSegmenter(prob_fn=lambda f: 0.0)
         self.assertEqual(seg.feed(silence(3.0)) + seg.flush(), [])
+
+
+class HallucinationSpecTests(unittest.TestCase):
+    """WHISPER-HALLUCINATION-SPEC-20261215 測試標準。"""
+
+    def test_blacklist_drops_only_that_sentence(self):
+        from monitor.pipeline import clean_hallucination
+        t = "數位產業署這筆預算凍結，請兩週內提出書面報告。請不吝點讚 訂閱頻道。"
+        out = clean_hallucination(t)
+        self.assertIn("數位產業署", out)
+        self.assertNotIn("點讚", out)
+
+    def test_twice_repeat_not_flagged(self):
+        from monitor.pipeline import find_repetition_loop
+        # 委員強調同一句兩次 → 不算重複迴圈
+        self.assertIsNone(find_repetition_loop("這很重要這很重要，請署長說明。"))
+        self.assertIsNone(find_repetition_loop("謝謝委員謝謝委員"))
+
+    def test_suspect_flag_stored_in_db(self):
+        class FakeTranscriber:
+            def __init__(self):
+                self.last_suspect = False
+            def transcribe(self, segment):
+                # 前段正常；後段重複迴圈（模擬已標記）
+                if self.last_suspect:
+                    return ""
+                return "數位產業署這筆預算凍結，請兩週內提出書面報告"
+
+        fake = {"points": ["p"], "responders": [], "fallback": False}
+        audio = np.concatenate([tone(2.0), silence(1.2), tone(2.0), silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    redirect_stdout(io.StringIO()):
+                run_pipeline(iter([audio]), keywords=KW, store=store,
+                             session_id=sid,
+                             transcriber=FakeTranscriber(),
+                             followup_seconds=0)
+            rows = store.conn.execute(
+                "select suspect_hallucination from segments").fetchall()
+            store.close()
+        self.assertTrue(rows)
+        self.assertTrue(all(r[0] in (0, 1) for r in rows))
+
+    def test_thresholds_not_passed_when_unsupported(self):
+        from monitor.pipeline import Transcriber
+        from monitor.segment import Segment
+
+        class MinimalMlx:
+            """舊版 mlx-whisper：transcribe 只有 audio/path_or_hf_repo/language。"""
+            def __init__(self):
+                self.kwargs = None
+            def transcribe(self, audio, path_or_hf_repo=None, language=None):
+                self.kwargs = {"path_or_hf_repo": path_or_hf_repo,
+                               "language": language}
+                return {"text": "數位產業署預算凍結"}
+
+        tr = object.__new__(Transcriber)
+        tr.model = "m"; tr.language = "zh"; tr.hotwords = []
+        tr.compression_ratio_threshold = 2.0
+        tr.no_speech_threshold = 0.5
+        tr.logprob_threshold = -0.8
+        tr._mlx_whisper = MinimalMlx()
+        from opencc import OpenCC
+        tr._converter = OpenCC("s2twp")
+        seg = Segment(start=0.0, end=1.0, samples=np.zeros(16000, np.float32))
+        out = tr.transcribe(seg)      # 不得因不支援的參數報錯
+        self.assertIn("數位產業署", out)
+        self.assertEqual(set(tr._mlx_whisper.kwargs),
+                         {"path_or_hf_repo", "language"})

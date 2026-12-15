@@ -3,7 +3,7 @@
 把立法院委員會的直播／重播，轉成可追蹤的質詢紀錄：**即時通報 → 會後摘要 → 核對與管考**，
 並把每一則提醒連回 YouTube 的正確時間點。
 
-- 目前版本：**v12（ASR 防幻聽：串流 Silero VAD 預設＋compression_ratio 2.0＋重複/黑名單後處理；--structured 預設開、--punctuate）**，程式在 `monitor/`，測試 185 個
+- 目前版本：**v12（ASR 防幻聽：串流 Silero VAD 預設＋compression_ratio 2.0＋重複/黑名單後處理；--structured 預設開、--punctuate）**，程式在 `monitor/`，測試 193 個
 - 最近驗證場次：**115/11/09 交通委員會第 5 次會議**（YouTube `4cwq3yZgcSU`）、**115/11/18 第 7 次會議**（`UzvrEwwLUCk`）
 - 通報通道：**Google Chat（主，待 webhook 啟用）＋ LINE 群組「立院直播通報」（輔）**
 - 原則：原文逐字稿是證據、不可改；數字／期限／人名不得被摘要改寫；內部判斷（應分派、應做什麼）只進 Google Chat，不進 LINE

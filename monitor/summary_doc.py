@@ -127,10 +127,18 @@ def build_summary_md(store, session_id: int, meeting: str,
             f"- 應分派組別：{'、'.join(json.loads(divs)) or '無'}",
             f"- 時間戳連結：{_dash(link)}",
             ""]
+    suspects = (store.suspect_segments(session_id)
+                if hasattr(store, "suspect_segments") else [])
+    if suspects:
+        lines += ["## 待核對（疑似 ASR 幻聽段，請音檔交叉核對）", ""]
+        for st, txt in suspects:
+            lines.append(f"- {_ts(st)}｜{clean_text(txt)}")
+        lines.append("")
     lines += ["## 本場統計", "",
               f"- 議題總數：{len(rows)}",
               f"- 有期限者：{with_deadline}",
               f"- 待核對處：{pending_check}",
+              f"- 疑似幻聽段：{len(suspects)}",
               ""]
     return "\n".join(lines)
 

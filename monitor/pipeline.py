@@ -195,7 +195,7 @@ def is_hotword_echo(text: str, hotwords: list[str]) -> bool:
 
 
 _HALLUCINATION_PATTERNS = (
-    r"請不吝[點点]贊", r"[點点]贊.{0,4}訂閱", r"訂閱.{0,4}轉發", r"打賞",
+    r"請不吝[點点][贊讚]", r"[點点][贊讚].{0,4}訂閱", r"訂閱.{0,4}轉發", r"打[賞賞]",
     r"開啟小鈴鐺", r"按讚分享", r"謝謝大家收看",
     r"字幕志願者", r"明鏡與點點", r"感謝觀看", r"謝謝觀看",
     r"Amara\.org", r"字幕由.{0,12}提供", r"感謝您收看", r"謝謝收看",
@@ -232,19 +232,30 @@ def is_hallucination(text: str) -> bool:
     return find_repetition_loop(text) is not None
 
 
+def collapse_repetition(text: str) -> str:
+    """連續重複 >=3 次的片段折疊成一次（規格：不要靜默丟棄整段）。"""
+    loop = find_repetition_loop(text)
+    if not loop:
+        return text
+    pat, k, i = loop
+    L = len(pat)
+    return text[:i] + pat + text[i + k * L:]
+
+
 def clean_hallucination(text: str) -> str:
-    """重複迴圈 → 只保留第一次重複之前的內容；黑名單句 → 丟掉該句。"""
+    """黑名單句 → 只刪該句；重複迴圈 → 折疊為一次。"""
     if not text:
         return ""
-    if any(re.search(p, text) for p in _HALLUCINATION_PATTERNS):
-        sentences = re.split(r"(?<=[。！？!?])", text)
-        kept = [s for s in sentences
-                if s and not any(re.search(p, s) for p in _HALLUCINATION_PATTERNS)]
-        return "".join(kept).strip()
-    loop = find_repetition_loop(text)
-    if loop:
-        return text[:loop[2]].strip()
-    return text
+    sentences = re.split(r"(?<=[。！？!?])", text)
+    kept = [s for s in sentences
+            if s and not any(re.search(p, s) for p in _HALLUCINATION_PATTERNS)]
+    text = "".join(kept).strip()
+    if text and any(re.search(p, text) for p in _HALLUCINATION_PATTERNS):
+        # 無句號的雜訊（黑名單字串夾在句中）→ 移除命中的片段
+        for pat in _HALLUCINATION_PATTERNS:
+            text = re.sub(pat, "", text)
+        text = re.sub(r"\s{2,}", " ", text).strip()
+    return collapse_repetition(text) if text else text
 
 
 class Transcriber:
@@ -311,18 +322,24 @@ class Transcriber:
         return self._converter.convert(text)
 
     def transcribe(self, segment: Segment) -> str:
+        self.last_suspect = False
         text = self._transcribe_once(segment)
         if text and is_hallucination(text):
-            # 失敗段重解碼一次；仍幻聽 → 去重複/去黑名單句
+            # 失敗段重解碼一次；仍幻聽 → 折疊重複/刪黑名單句並標記 suspect
             retry = self._transcribe_once(segment)
             if retry and not is_hallucination(retry):
                 text = retry
             else:
                 text = clean_hallucination(text)
+                self.last_suspect = True
         if self.hotwords and is_hotword_echo(text, self.hotwords):
+            self.last_suspect = True
             return ""
         from .hallucination import clean as _hallu_clean
-        return _hallu_clean(text)
+        cleaned = _hallu_clean(text)
+        if cleaned != text:
+            self.last_suspect = True
+        return cleaned
 
 
 def run_pipeline(
@@ -417,10 +434,11 @@ def run_pipeline(
             if bullet:
                 pending["lines"].append(bullet)
         level = match.level if match else "none"
+        suspect = bool(getattr(transcriber, "last_suspect", False))
         segment_id = store.add_segment(
             session_id, segment.start, segment.end, text, level,
             source=match.source if match else "unknown",
-            member=fields["member"] or None)
+            member=fields["member"] or None, suspect=suspect)
         stats["segments"] += 1
         stamp = format_timestamp(segment.start)
         if text:

@@ -122,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(parser: argparse.ArgumentParser, args) -> None:
+    if args.vad == "silero":
+        from .segment import silero_available
+        if not silero_available():
+            parser.error("--vad silero 需要 silero-vad（含 torch）；"
+                         "安裝：pip install silero-vad。"
+                         "未安裝時請用 --vad energy，不會靜默降級")
     if args.text_file and args.max_seconds is not None:
         parser.error("--text-file 不支援 --max-seconds（不會靜默忽略）")
     if args.text_file and args.no_asr:
@@ -217,7 +223,12 @@ def main(argv: list[str] | None = None) -> int:
             vad = args.vad
             if vad == "auto":
                 from .segment import silero_available
-                vad = "silero" if silero_available() else "energy"
+                if silero_available():
+                    vad = "silero"
+                else:
+                    vad = "energy"
+                    print("silero-vad 未安裝 → 降級使用能量 VAD（--vad energy）",
+                          file=sys.stderr)
             chunks = (pcm_chunks_from_url(args.url) if args.url
                       else pcm_chunks_from_file(args.file,
                                                 realtime=args.realtime,
