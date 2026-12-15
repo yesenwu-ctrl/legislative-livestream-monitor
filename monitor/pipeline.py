@@ -71,8 +71,12 @@ def _structured(window: str, hits, enabled: bool = True) -> dict | None:
     try:
         from .alert_format import structure
         return structure(window, list(hits or []), timeout=60)
-    except Exception:
-        return None
+    except Exception as exc:
+        import sys
+        print(f"[警告] 定版卡片產生失敗，退規則式摘錄：{exc!r}", file=sys.stderr)
+        from .extract import excerpt
+        return {"points": [excerpt(window, list(hits or []))],
+                "responders": [], "fallback": True}
 
 
 def _require(tool: str, hint: str) -> str:
