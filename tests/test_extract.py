@@ -159,6 +159,51 @@ class SpeakerTrackerTests(unittest.TestCase):
             self.assertEqual(tracker.update(text), "主席")
 
 
+class TurnTimelineTests(unittest.TestCase):
+    """P0-3：回合時間軸（召集委員正規化、致謝+邀請同句、不在、請官員）。"""
+
+    def test_invite_with_jiaojicall(self):
+        roster = NameRoster(["邱若華", "林俊憲"], ["邱若華", "林俊憲"])
+        st = SpeakerTracker(roster)
+        self.assertEqual(st.update("我們接下來請邱若華召集委員發言。"), "主席")
+        self.assertEqual((st.turn_member, st.turn_event), ("邱若華", "start"))
+        # 委員後續發言歸屬該委員（含官員回應也延用）
+        self.assertEqual(st.update("署長我想要向您就教電商退訂"), "邱若華")
+        self.assertEqual(st.update("跟委員報告，我們會處理"), "邱若華")
+
+    def test_thanks_and_invite_same_sentence(self):
+        roster = NameRoster(["陳清龍", "林俊憲"], ["陳清龍", "林俊憲"])
+        st = SpeakerTracker(roster)
+        st.update("請陳清龍委員發言")
+        st.update("其實我覺得這個非常重要")
+        self.assertEqual(
+            st.update("謝謝陳清龍委員的發言。接著有請林俊憲召集委員質詢。"),
+            "主席")
+        self.assertEqual((st.turn_member, st.turn_event), ("林俊憲", "start"))
+
+    def test_absent_member_clears_turn(self):
+        roster = NameRoster(["洪孟楷"], ["洪孟楷"])
+        st = SpeakerTracker(roster)
+        st.update("請洪孟楷委員發言")
+        self.assertEqual(st.update("好 接下來是何欣存委員不在"), "主席")
+        self.assertEqual((st.turn_member, st.turn_event), ("", "end"))
+
+    def test_official_invite_is_chair_not_previous_member(self):
+        roster = NameRoster(["萬美玲"], ["萬美玲"])
+        st = SpeakerTracker(roster)
+        st.update("請萬美玲委員發言")
+        st.update("這個部分我想請部長說明")
+        self.assertEqual(st.update("好 謝謝召委我們先有請林部長"), "主席")
+
+    def test_end_event_on_thanks(self):
+        roster = NameRoster(["萬美玲"], ["萬美玲"])
+        st = SpeakerTracker(roster)
+        st.update("請萬美玲委員發言")
+        self.assertEqual(st.update("感謝萬美齡委員"), "主席")
+        self.assertEqual((st.turn_member, st.turn_event), ("", "end"))
+        self.assertEqual(st.just_thanked, "萬美玲")
+
+
 class GazetteCorrectionTests(unittest.TestCase):
     """2026-12-15 公報比對（transcript-20261118-perfect.md）新增的校正/詞條。"""
 
