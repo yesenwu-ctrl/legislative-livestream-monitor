@@ -481,11 +481,19 @@ def match_text(text: str, kw: KeywordSet, *,
     topics = [w for cat, ws in tier2.items()
               if cat not in BUDGET_CATEGORIES for w in ws]
 
+    # 預算強詞型態：凍結10%、刪減5% 等（關鍵詞表抓不到的數字型態）
+    import re as _re
+    if _re.search(r"(凍結|刪減|減列|核減)\s*[0-9０-９]+\s*[%％]", norm):
+        if "凍結%" not in strong:
+            strong.append("凍結/刪減%")
     if strong and (tier1 or topics):
         level = "red"
-    elif tier1 or topics:
+    elif tier1 or topics or (strong and not tier3):
+        # strong 單獨出現（主決議/書面報告/凍結%）也通報：
+        # 預算審查脈絡下這類要求本身就是署業務，漏報代價高於誤報；
+        # 第1階段已不分級，yellow 僅為內部標記。
         level = "yellow"
-    elif tier3 or strong or weak:
+    elif tier3 or weak:
         level = "green"
     else:
         level = "none"
