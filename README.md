@@ -3,7 +3,7 @@
 把立法院委員會的直播／重播，轉成可追蹤的質詢紀錄：**即時通報 → 會後摘要 → 核對與管考**，
 並把每一則提醒連回 YouTube 的正確時間點。
 
-- 目前版本：**v11.1（雙線接線完成）**，程式在 `monitor/`，測試 155 個
+- 目前版本：**v12（ASR 防幻聽：串流 Silero VAD 預設＋compression_ratio 2.0＋重複/黑名單後處理；--structured 預設開、--punctuate）**，程式在 `monitor/`，測試 185 個
 - 最近驗證場次：**115/11/09 交通委員會第 5 次會議**（YouTube `4cwq3yZgcSU`）、**115/11/18 第 7 次會議**（`UzvrEwwLUCk`）
 - 通報通道：**Google Chat（主，待 webhook 啟用）＋ LINE 群組「立院直播通報」（輔）**
 - 原則：原文逐字稿是證據、不可改；數字／期限／人名不得被摘要改寫；內部判斷（應分派、應做什麼）只進 Google Chat，不進 LINE
@@ -192,6 +192,8 @@ cp .env.example .env && chmod 600 .env # 只放 LINE_USER_ID / LINE_GROUP_ID
 - 委員／備詢人辨識以「主席唱名＋名冊拼音＋畫面名牌 OCR」為準，無人聲分離；剪輯版或無唱名段落會標「未辨識」
 - ASR 仍有同音錯字（例：稅出／歲出、巡答／詢答），靠 `keywords.yaml` 的 `corrections` 於比對層修正，逐字稿保留原文
 - 本機 LLM 摘要可能轉述失準，提交前需人工核對；事實護欄只保證「不新增原文沒有的數字／期限／人名」
+- Whisper 中文若無 initial_prompt 幾乎不吐標點（加 prompt 又會在名單段幻聽）→ 顯示層用 LLM `--punctuate` 只加標點（字元護欄）；
+  幻聽防線：`--vad auto` 預設用串流 Silero VAD（靜音不進解碼器）＋`compression_ratio_threshold=2.0`＋重複迴圈/幻聽黑名單偵測＋失敗段重解碼一次
 
 ---
 

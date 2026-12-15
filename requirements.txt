@@ -18,5 +18,5 @@ pypinyin>=0.51
 # 逐字稿影像/PDF 產出（Chrome headless 呼叫 + JPEG 轉檔）
 pillow>=10.0
 
-# 選用：Silero VAD（--vad silero，會拉 torch）
-# silero-vad>=5.0
+# 串流語音活動偵測（--vad auto 預設；whisper 防幻聽第一道防線）
+silero-vad>=5.0

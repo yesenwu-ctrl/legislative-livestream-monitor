@@ -208,3 +208,129 @@ def segment_audio_silero(samples: np.ndarray, sample_rate: int = SAMPLE_RATE,
             out.append(Segment(start / sample_rate, end / sample_rate,
                                samples[start:end]))
     return out
+
+
+def silero_available() -> bool:
+    """torch + silero-vad 都在 → 串流 Silero VAD 可用（--vad auto 會選它）。"""
+    import importlib.util
+    return (importlib.util.find_spec("torch") is not None
+            and importlib.util.find_spec("silero_vad") is not None)
+
+
+class SileroStreamSegmenter:
+    """串流 Silero VAD（神經網路；16k 取 512-sample frame = 32ms）。
+
+    介面與 EnergySegmenter 相同：feed(chunk) -> [Segment]、flush()。
+    社群共識第一防線「先防觸發」：靜音/咳嗽/碰撞由神經網路判定，
+    靜音根本不進 Whisper 解碼器，模型沒東西可腦補。
+    hysteresis：prob >= threshold 開始、prob >= neg_threshold 持續；
+    連續 min_silence_seconds 低於 neg_threshold 才收段；
+    max_seconds 強制切分並保留 overlap_seconds。
+    """
+
+    def __init__(self, sample_rate: int = SAMPLE_RATE, threshold: float = 0.5,
+                 neg_threshold: float | None = None,
+                 min_silence_seconds: float = 0.5,
+                 max_seconds: float = 25.0, min_seconds: float = 0.4,
+                 pre_roll: float = 0.25, overlap_seconds: float = 1.5,
+                 frame_size: int = 512, prob_fn=None):
+        self.sample_rate = sample_rate
+        self.frame = frame_size
+        self.frame_seconds = frame_size / sample_rate      # 0.032s
+        self.threshold = threshold
+        self.neg_threshold = (max(0.01, threshold - 0.15)
+                              if neg_threshold is None else neg_threshold)
+        self.max_frames = max(1, int(max_seconds / self.frame_seconds))
+        self.silence_frames_needed = max(
+            1, int(min_silence_seconds / self.frame_seconds))
+        self.min_seconds = min_seconds
+        self.pre_roll_frames = int(pre_roll / self.frame_seconds)
+        self.overlap_frames = int(overlap_seconds / self.frame_seconds)
+
+        self._pending = np.empty(0, dtype=np.float32)
+        self._frame_index = 0
+        self._speech: list[np.ndarray] = []
+        self._speech_start_frame: int | None = None
+        self._pre_roll: list[np.ndarray] = []
+        self._silence_frames = 0
+        self._prob_fn = prob_fn           # 測試可注入
+        self._model = None
+        self._torch = None
+
+    def _prob(self, frame: np.ndarray) -> float:
+        if self._prob_fn is not None:
+            return float(self._prob_fn(frame))
+        if self._torch is None:
+            import torch
+            self._torch = torch
+        if self._model is None:
+            from silero_vad import load_silero_vad
+            self._model = load_silero_vad()
+        t = self._torch.from_numpy(
+            np.ascontiguousarray(frame, dtype=np.float32)).unsqueeze(0)
+        with self._torch.no_grad():
+            return float(self._model(t, self.sample_rate).item())
+
+    def _emit(self, end_frame: int) -> Segment | None:
+        if self._speech_start_frame is None or not self._speech:
+            return None
+        samples = np.concatenate(self._speech)
+        start_frame = self._speech_start_frame
+        keep = max(0, (end_frame - start_frame) * self.frame)
+        samples = samples[:keep]
+        start = start_frame * self.frame / self.sample_rate
+        end = start + len(samples) / self.sample_rate
+        self._speech = []
+        self._speech_start_frame = None
+        self._silence_frames = 0
+        if end - start < self.min_seconds:
+            return None
+        return Segment(start=start, end=end, samples=samples)
+
+    def feed(self, chunk: np.ndarray) -> list[Segment]:
+        out: list[Segment] = []
+        self._pending = np.concatenate(
+            [self._pending, np.asarray(chunk, dtype=np.float32)])
+        while len(self._pending) >= self.frame:
+            frame = self._pending[: self.frame].copy()
+            self._pending = self._pending[self.frame:]
+            prob = self._prob(frame)
+            if self._speech_start_frame is None:
+                is_speech = prob >= self.threshold
+            else:
+                is_speech = prob >= self.neg_threshold
+            if self._speech_start_frame is None:
+                if is_speech:
+                    self._speech_start_frame = (self._frame_index
+                                                - len(self._pre_roll))
+                    self._speech = list(self._pre_roll) + [frame]
+                    self._pre_roll = []
+                    self._silence_frames = 0
+                else:
+                    self._pre_roll.append(frame)
+                    if len(self._pre_roll) > self.pre_roll_frames:
+                        self._pre_roll.pop(0)
+            else:
+                self._speech.append(frame)
+                self._silence_frames = (0 if is_speech
+                                        else self._silence_frames + 1)
+                speech_frames = self._frame_index - self._speech_start_frame + 1
+                if self._silence_frames >= self.silence_frames_needed:
+                    seg = self._emit(self._frame_index - self._silence_frames + 1)
+                    if seg:
+                        out.append(seg)
+                elif speech_frames >= self.max_frames:
+                    tail = (self._speech[-self.overlap_frames:]
+                            if self.overlap_frames else [])
+                    seg = self._emit(self._frame_index + 1)
+                    if seg:
+                        out.append(seg)
+                    self._speech_start_frame = self._frame_index + 1 - len(tail)
+                    self._speech = list(tail)
+                    self._silence_frames = 0
+            self._frame_index += 1
+        return out
+
+    def flush(self) -> list[Segment]:
+        seg = self._emit(self._frame_index)
+        return [seg] if seg else []

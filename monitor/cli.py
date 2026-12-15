@@ -45,9 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="關鍵詞 YAML 路徑")
     p.add_argument("--legislators", default=str(ROOT / "legislators.yaml"),
                    help="立法院委員名冊 YAML（ASR 姓名校正用；不存在則不校正）")
-    p.add_argument("--vad", choices=["energy", "silero"], default="energy",
-                   help="切段方式（silero 需另裝 silero-vad，僅適合檔案，"
-                        "不可與 --url 併用）")
+    p.add_argument("--vad", choices=["auto", "energy", "silero"], default="auto",
+                   help="切段方式：auto（預設）= 有 silero-vad 就用串流 "
+                        "Silero VAD（神經網路，靜音不進 Whisper），否則能量 "
+                        "VAD；energy / silero 可強制指定")
     p.add_argument("--vad-threshold", type=float, default=0.02,
                    help="能量 VAD 的 RMS 門檻上限（預設 0.02；有效門檻 ="
                         " clamp(20 秒窗口 p10×4, 0.0025, 上限)，並受"
@@ -121,9 +122,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(parser: argparse.ArgumentParser, args) -> None:
-    if args.url and args.vad == "silero":
-        parser.error("--vad silero 是批次模式，直播不會即時提醒；"
-                     "--url 請用預設 --vad energy")
     if args.text_file and args.max_seconds is not None:
         parser.error("--text-file 不支援 --max-seconds（不會靜默忽略）")
     if args.text_file and args.no_asr:
@@ -216,6 +214,10 @@ def main(argv: list[str] | None = None) -> int:
                 transcriber = Transcriber(
                     model=args.model, language=args.language,
                     hotwords=keywords.hotwords)
+            vad = args.vad
+            if vad == "auto":
+                from .segment import silero_available
+                vad = "silero" if silero_available() else "energy"
             chunks = (pcm_chunks_from_url(args.url) if args.url
                       else pcm_chunks_from_file(args.file,
                                                 realtime=args.realtime,
@@ -224,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
                 chunks, keywords=keywords, store=store,
                 session_id=session_id,
                 source_url=args.source_url or args.url,
-                transcriber=transcriber, vad=args.vad,
+                transcriber=transcriber, vad=vad,
                 vad_threshold=args.vad_threshold,
                 max_seconds=args.max_seconds,
                 time_offset=args.time_offset,

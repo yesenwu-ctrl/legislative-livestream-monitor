@@ -194,11 +194,67 @@ def is_hotword_echo(text: str, hotwords: list[str]) -> bool:
     return len(rest) <= 2
 
 
+_HALLUCINATION_PATTERNS = (
+    r"請不吝[點点]贊", r"[點点]贊.{0,4}訂閱", r"訂閱.{0,4}轉發", r"打賞",
+    r"開啟小鈴鐺", r"按讚分享", r"謝謝大家收看",
+    r"字幕志願者", r"明鏡與點點", r"感謝觀看", r"謝謝觀看",
+    r"Amara\.org", r"字幕由.{0,12}提供", r"感謝您收看", r"謝謝收看",
+    r"請訂閱.{0,6}頻道",
+)
+
+
+def find_repetition_loop(text: str, min_len: int = 4, min_count: int = 3):
+    """連續重複同一片段 >= min_count 次（片段長 >= min_len）→ (片段, 次數, 起點)。
+
+    Whisper 退化迴圈（例：「我們要來自討論」x6）在無標點/空白時
+    is_hotword_echo 的 token 檢查抓不到，這裡直接掃連續子字串。
+    「謝謝謝謝」(len 2) 這類正常疊字不會被誤判。
+    """
+    n = len(text)
+    for L in range(min_len, min(40, n // min_count) + 1):
+        for i in range(0, n - L * min_count + 1):
+            pat = text[i:i + L]
+            k = 0
+            while (i + (k + 1) * L <= n
+                   and text[i + k * L:i + (k + 1) * L] == pat):
+                k += 1
+            if k >= min_count:
+                return pat, k, i
+    return None
+
+
+def is_hallucination(text: str) -> bool:
+    """已知幻聽句黑名單（「請不吝點贊 訂閱…」）或重複迴圈。"""
+    if not text:
+        return False
+    if any(re.search(p, text) for p in _HALLUCINATION_PATTERNS):
+        return True
+    return find_repetition_loop(text) is not None
+
+
+def clean_hallucination(text: str) -> str:
+    """重複迴圈 → 只保留第一次重複之前的內容；黑名單句 → 丟掉該句。"""
+    if not text:
+        return ""
+    if any(re.search(p, text) for p in _HALLUCINATION_PATTERNS):
+        sentences = re.split(r"(?<=[。！？!?])", text)
+        kept = [s for s in sentences
+                if s and not any(re.search(p, s) for p in _HALLUCINATION_PATTERNS)]
+        return "".join(kept).strip()
+    loop = find_repetition_loop(text)
+    if loop:
+        return text[:loop[2]].strip()
+    return text
+
+
 class Transcriber:
     """mlx-whisper wrapper. Refuses to run without OpenCC."""
 
     def __init__(self, model: str = DEFAULT_MODEL, language: str = "zh",
-                 hotwords: list[str] | None = None):
+                 hotwords: list[str] | None = None,
+                 compression_ratio_threshold: float = 2.0,
+                 no_speech_threshold: float = 0.6,
+                 logprob_threshold: float = -1.0):
         self._converter = self._load_opencc()  # raises if missing
         try:
             import mlx_whisper
@@ -218,6 +274,11 @@ class Transcriber:
         # caused whole-segment echo hallucination / content loss.
         # hotwords remain only for the echo filter below.
         self.hotwords = hotwords or []
+        # v12 社群共識：compression_ratio 2.4→2.0 更早抓重複迴圈；
+        # no_speech/logprob 預設不動（VAD 已先擋靜音，收緊反而可能丟內容）
+        self.compression_ratio_threshold = compression_ratio_threshold
+        self.no_speech_threshold = no_speech_threshold
+        self.logprob_threshold = logprob_threshold
 
     @staticmethod
     def _load_opencc():
@@ -231,7 +292,7 @@ class Transcriber:
                 "（或用 --no-asr / --text-file 測試其他層）") from exc
         return OpenCC("s2twp")
 
-    def transcribe(self, segment: Segment) -> str:
+    def _transcribe_once(self, segment: Segment) -> str:
         kwargs = dict(path_or_hf_repo=self.model, language=self.language)
         try:
             params = inspect.signature(self._mlx_whisper.transcribe).parameters
@@ -240,10 +301,24 @@ class Transcriber:
         if "condition_on_previous_text" in params:
             kwargs["condition_on_previous_text"] = False
         if "compression_ratio_threshold" in params:
-            kwargs["compression_ratio_threshold"] = 2.0
+            kwargs["compression_ratio_threshold"] = self.compression_ratio_threshold
+        if "no_speech_threshold" in params:
+            kwargs["no_speech_threshold"] = self.no_speech_threshold
+        if "logprob_threshold" in params:
+            kwargs["logprob_threshold"] = self.logprob_threshold
         result = self._mlx_whisper.transcribe(segment.samples, **kwargs)
         text = (result.get("text") or "").strip()
-        text = self._converter.convert(text)
+        return self._converter.convert(text)
+
+    def transcribe(self, segment: Segment) -> str:
+        text = self._transcribe_once(segment)
+        if text and is_hallucination(text):
+            # 失敗段重解碼一次；仍幻聽 → 去重複/去黑名單句
+            retry = self._transcribe_once(segment)
+            if retry and not is_hallucination(retry):
+                text = retry
+            else:
+                text = clean_hallucination(text)
         if self.hotwords and is_hotword_echo(text, self.hotwords):
             return ""
         from .hallucination import clean as _hallu_clean
@@ -274,7 +349,11 @@ def run_pipeline(
     deduper = AlertDeduper()
     tracker = SourceTracker()
     speakers = SpeakerTracker(roster)
-    segmenter = EnergySegmenter(threshold=vad_threshold)
+    if vad == "silero":
+        from .segment import SileroStreamSegmenter
+        segmenter = SileroStreamSegmenter(max_seconds=25.0)
+    else:
+        segmenter = EnergySegmenter(threshold=vad_threshold)
     stats = {"segments": 0, "alerts": 0}
     elapsed = 0.0
     previous_text = ""
@@ -395,25 +474,14 @@ def run_pipeline(
                     fh.write(f"{now:.3f},{segment.start:.2f},{latency:.2f},"
                              f"{match.level},{fields.get('member') or ''}\n")
 
-    if vad == "silero":
-        buffer = []
-        for chunk in chunks:
-            buffer.append(chunk)
-            elapsed += len(chunk) / SAMPLE_RATE
-            if max_seconds and elapsed >= max_seconds:
-                break
-        samples = np.concatenate(buffer) if buffer else np.empty(0, dtype=np.float32)
-        for segment in segment_audio_silero(samples):
+    for chunk in chunks:
+        elapsed += len(chunk) / SAMPLE_RATE
+        for segment in segmenter.feed(chunk):
             handle(segment)
-    else:
-        for chunk in chunks:
-            elapsed += len(chunk) / SAMPLE_RATE
-            for segment in segmenter.feed(chunk):
-                handle(segment)
-            if max_seconds and elapsed >= max_seconds:
-                break
-        for segment in segmenter.flush():
-            handle(segment)
+        if max_seconds and elapsed >= max_seconds:
+            break
+    for segment in segmenter.flush():
+        handle(segment)
 
     flush_followup(10 ** 9)
     if stats["segments"] == 0:

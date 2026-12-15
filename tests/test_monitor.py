@@ -256,12 +256,18 @@ class SilentFailureTests(unittest.TestCase):
 
 
 class CliValidationTests(unittest.TestCase):
-    def test_url_plus_silero_rejected(self):
+    def test_url_plus_silero_allowed_streaming(self):
+        # v12：silero 改串流（SileroStreamSegmenter），--url 直播可用
         parser = build_parser()
         args = parser.parse_args(["--url", "https://youtu.be/x",
                                   "--vad", "silero"])
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            validate_args(parser, args)
+        validate_args(parser, args)
+        self.assertEqual(args.vad, "silero")
+
+    def test_default_vad_is_auto(self):
+        parser = build_parser()
+        args = parser.parse_args(["--file", "x.m4a"])
+        self.assertEqual(args.vad, "auto")
 
     def test_text_file_ignored_flags_rejected(self):
         parser = build_parser()
@@ -841,3 +847,107 @@ class PunctuateWiringTests(unittest.TestCase):
         self.assertTrue(recorded[0].text.endswith("。"))
         self.assertTrue(raw_texts)
         self.assertNotIn("，", raw_texts[0])       # 原文（證據）不動
+
+
+class WhisperHallucinationTests(unittest.TestCase):
+    """v12 社群共識：黑名單＋重複迴圈偵測＋失敗段重解碼。"""
+
+    def test_blacklist_phrases(self):
+        from monitor.pipeline import is_hallucination, clean_hallucination
+        for t in ("請不吝點贊 訂閱 轉發 打賞支援明鏡與點點欄目",
+                  "字幕志願者 楊茜茜", "感謝觀看", "謝謝觀看"):
+            self.assertTrue(is_hallucination(t), t)
+            self.assertEqual(clean_hallucination(t).strip(), "", t)
+        self.assertFalse(is_hallucination("數位產業署這筆預算凍結，請提出書面報告"))
+
+    def test_repetition_loop_detected_and_trimmed(self):
+        from monitor.pipeline import (find_repetition_loop,
+                                      is_hallucination, clean_hallucination)
+        t = ("謝謝主席我提出第52案那我們書書法部在116年編列了12億多"
+             "那個業務的經費那其中我想針對未來人才" + "我們要來自討論" * 6)
+        loop = find_repetition_loop(t)
+        self.assertIsNotNone(loop)
+        self.assertTrue(is_hallucination(t))
+        cleaned = clean_hallucination(t)
+        self.assertNotIn("我們要來自討論", cleaned)
+        self.assertIn("第52案", cleaned)
+
+    def test_normal_short_repeats_not_flagged(self):
+        from monitor.pipeline import find_repetition_loop
+        self.assertIsNone(find_repetition_loop("謝謝謝謝"))
+        self.assertIsNone(find_repetition_loop("沒有沒有沒有，我沒有說"))
+
+    def test_transcriber_passes_thresholds_and_retries(self):
+        from monitor.pipeline import Transcriber
+        from monitor.segment import Segment
+
+        class FakeMlx:
+            def __init__(self):
+                self.calls = []
+                self.texts = ["請不吝點贊 訂閱 轉發 打賞支援明鏡與點點欄目",
+                              "數位產業署這筆預算凍結，請兩週內提出書面報告"]
+            def transcribe(self, audio, *, path_or_hf_repo=None, language=None,
+                           condition_on_previous_text=True,
+                           compression_ratio_threshold=2.4,
+                           no_speech_threshold=0.6,
+                           logprob_threshold=-1.0, **kw):
+                self.calls.append(dict(
+                    condition_on_previous_text=condition_on_previous_text,
+                    compression_ratio_threshold=compression_ratio_threshold))
+                t = self.texts[min(len(self.calls) - 1, len(self.texts) - 1)]
+                return {"text": t}
+
+        tr = object.__new__(Transcriber)
+        tr.model = "m"; tr.language = "zh"; tr.hotwords = []
+        tr.compression_ratio_threshold = 2.0
+        tr.no_speech_threshold = 0.6
+        tr.logprob_threshold = -1.0
+        tr._mlx_whisper = FakeMlx()
+        from opencc import OpenCC
+        tr._converter = OpenCC("s2twp")
+        seg = Segment(start=0.0, end=1.0, samples=np.zeros(16000, np.float32))
+        out = tr.transcribe(seg)
+        # 第一次幻聽 → 重解碼一次拿正常輸出
+        self.assertEqual(len(tr._mlx_whisper.calls), 2)
+        self.assertIn("數位產業署", out)
+        for c in tr._mlx_whisper.calls:
+            self.assertIs(c["condition_on_previous_text"], False)
+            self.assertEqual(c["compression_ratio_threshold"], 2.0)
+
+
+class SileroStreamSegmenterTests(unittest.TestCase):
+    def test_state_machine_with_fake_probs(self):
+        from monitor.segment import SileroStreamSegmenter
+        # 2s 靜音 → 2s 語音 → 1.2s 靜音 → 1.5s 語音 → 靜音
+        probs = []
+        def pf(frame):
+            # 依 frame 能量當假機率
+            rms = float(np.sqrt(np.mean(frame.astype(np.float64) ** 2)))
+            return 1.0 if rms > 0.05 else 0.0
+        seg = SileroStreamSegmenter(prob_fn=pf, min_silence_seconds=0.5,
+                                    max_seconds=25.0)
+        audio = np.concatenate([silence(2.0), tone(2.0, amp=0.2),
+                                silence(1.2), tone(1.5, amp=0.2),
+                                silence(1.5)])
+        out = []
+        for i in range(0, len(audio), 1600):
+            out.extend(seg.feed(audio[i:i + 1600]))
+        out.extend(seg.flush())
+        self.assertEqual(len(out), 2)
+        self.assertGreater(out[0].duration, 1.5)
+        self.assertGreater(out[1].start, out[0].end - 0.01)
+        for s in out:
+            self.assertAlmostEqual(s.duration, len(s.samples) / SAMPLE_RATE,
+                                   places=3)
+
+    def test_force_split_keeps_overlap(self):
+        from monitor.segment import SileroStreamSegmenter
+        seg = SileroStreamSegmenter(prob_fn=lambda f: 1.0, max_seconds=5.0)
+        out = seg.feed(tone(12.0, amp=0.2)) + seg.flush()
+        self.assertGreaterEqual(len(out), 2)
+        self.assertLess(out[1].start, out[0].end)      # 有重疊
+
+    def test_pure_silence_no_segments(self):
+        from monitor.segment import SileroStreamSegmenter
+        seg = SileroStreamSegmenter(prob_fn=lambda f: 0.0)
+        self.assertEqual(seg.feed(silence(3.0)) + seg.flush(), [])
