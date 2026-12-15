@@ -981,6 +981,27 @@ class HallucinationSpecTests(unittest.TestCase):
         self.assertIsNone(find_repetition_loop("這很重要這很重要，請署長說明。"))
         self.assertIsNone(find_repetition_loop("謝謝委員謝謝委員"))
 
+    def test_empty_text_not_marked_suspect(self):
+        from monitor.pipeline import Transcriber
+        from monitor.segment import Segment
+        class MixMlx:
+            def __init__(self): self.n = 0
+            def transcribe(self, audio, *, path_or_hf_repo=None, language=None,
+                           condition_on_previous_text=True,
+                           compression_ratio_threshold=2.4, **kw):
+                return {"text": ""}
+        tr = object.__new__(Transcriber)
+        tr.model = "m"; tr.language = "zh"; tr.hotwords = ["數位產業署"]
+        tr.compression_ratio_threshold = 2.0
+        tr.no_speech_threshold = 0.6; tr.logprob_threshold = -1.0
+        tr._mlx_whisper = MixMlx()
+        from opencc import OpenCC
+        tr._converter = OpenCC("s2twp")
+        seg = Segment(start=0.0, end=1.0, samples=np.zeros(16000, np.float32))
+        out = tr.transcribe(seg)
+        self.assertEqual(out, "")
+        self.assertFalse(tr.last_suspect)
+
     def test_suspect_flag_stored_in_db(self):
         class FakeTranscriber:
             def __init__(self):

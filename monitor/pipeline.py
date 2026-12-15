@@ -353,7 +353,8 @@ class Transcriber:
                 text = clean_hallucination(text)
                 self.last_suspect = True
         if self.hotwords and is_hotword_echo(text, self.hotwords):
-            self.last_suspect = True
+            # 空字串（真靜音/無語音）不算 suspect；只有非空卻被當回聲才標
+            self.last_suspect = bool(text)
             return ""
         from .hallucination import clean as _hallu_clean
         cleaned = _hallu_clean(text)
