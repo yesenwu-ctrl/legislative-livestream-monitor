@@ -239,12 +239,15 @@ class Transcriber:
             params = {}
         if "condition_on_previous_text" in params:
             kwargs["condition_on_previous_text"] = False
+        if "compression_ratio_threshold" in params:
+            kwargs["compression_ratio_threshold"] = 2.0
         result = self._mlx_whisper.transcribe(segment.samples, **kwargs)
         text = (result.get("text") or "").strip()
         text = self._converter.convert(text)
         if self.hotwords and is_hotword_echo(text, self.hotwords):
             return ""
-        return text
+        from .hallucination import clean as _hallu_clean
+        return _hallu_clean(text)
 
 
 def run_pipeline(
