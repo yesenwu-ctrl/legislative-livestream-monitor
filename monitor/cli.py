@@ -259,6 +259,24 @@ def main(argv: list[str] | None = None) -> int:
         flush = getattr(notifier, "flush", None)
         if callable(flush):
             flush()
+        # 會後彙整自動觸發（第2階段）：主流程結束必產出，不需人工另跑
+        try:
+            from .turn_summary import (update_alert_summaries, load_alert_rows,
+                                       build_combined_md)
+            update_alert_summaries(store, session_id)
+            rows = load_alert_rows(store, session_id)
+            out_dir = Path("data/summaries"); out_dir.mkdir(parents=True, exist_ok=True)
+            md_path = out_dir / f"質詢重點彙整-session{session_id}.md"
+            md_path.write_text(build_combined_md(rows, args.line_meeting or "會議彙整"),
+                               encoding="utf-8")
+            print(f"會後彙整：{len(rows)} 則 → {md_path}")
+            if line_notifier is not None and rows:
+                line_notifier.notify_text(
+                    f"【會後彙整完成】{args.line_meeting} 共 {len(rows)} 則質詢重點，"
+                    f"彙整檔已產出。")
+        except Exception as exc:
+            import sys as _sys
+            print(f"[警告] 會後彙整失敗：{exc!r}", file=_sys.stderr)
         if args.qa_pdf_dir:
             from .qa_pdf import generate_for_session
             made = generate_for_session(store, session_id, args.line_meeting,

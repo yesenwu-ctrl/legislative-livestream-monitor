@@ -353,6 +353,14 @@ class LineNotifier:
         return (time.monotonic() - self._last_flush
                 >= self.config.digest_minutes * 60)
 
+    def notify_text(self, text: str) -> None:
+        """會後彙整完成通知（第2階段）。"""
+        if not self.config.enabled:
+            return
+        target = self.config.group_id or self.config.user_id
+        if target:
+            self.client.push(target, [{"type": "text", "text": text}])
+
     def notify_followup(self, follow) -> None:
         """後續「被質詢人回應」訊息（文字，同一群組）。"""
         if not self.config.enabled or not follow.lines:
