@@ -38,5 +38,19 @@ class AlertFormatTests(unittest.TestCase):
         self.assertIn("480萬", out["points"][0])
 
 
+    def test_structure_tw_and_drop_empty_responders(self):
+        raw = {"points": ["合并简列 950 万科目自行调整并冻结 10%"],
+               "responders": [
+                   {"role": "主要或輔助", "name": "", "title": "", "points": []},
+                   {"role": "主要", "name": "林宜敬", "title": "部长",
+                    "points": ["已說明"]}]}
+        with patch.object(alert_format, "llm_structure", return_value=raw):
+            out = alert_format.structure("x")
+        self.assertIn("合併", out["points"][0])
+        self.assertNotIn("简", out["points"][0])
+        self.assertEqual(len(out["responders"]), 1)
+        self.assertEqual(out["responders"][0]["title"], "部長")
+
+
 if __name__ == "__main__":
     unittest.main()

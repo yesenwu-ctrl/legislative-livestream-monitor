@@ -31,11 +31,54 @@ def llm_structure(text, timeout=180):
     out.setdefault("responders", [])
     return out
 
+_CONVERTER = None
+
+
+def _tw(text):
+    """簡→繁（LLM 常回簡體，例如「合并简列 950 万」）。缺 OpenCC 時原樣。"""
+    if not isinstance(text, str) or not text:
+        return text or ""
+    global _CONVERTER
+    if _CONVERTER is None:
+        try:
+            from opencc import OpenCC
+            _CONVERTER = OpenCC("s2twp")
+        except Exception:
+            _CONVERTER = False
+    return _CONVERTER.convert(text) if _CONVERTER else text
+
+
+def _clean_structure(out):
+    """簡→繁、去空殼 responder（模型會回{"role":"主要或輔助","name":""}）。"""
+    points = [_tw(str(p)).strip() for p in (out.get("points") or [])]
+    points = [p for p in points if p]
+    responders = []
+    for r in out.get("responders") or []:
+        if not isinstance(r, dict):
+            continue
+        item = {
+            "role": _tw(str(r.get("role") or "")).strip() or "主要",
+            "name": _tw(str(r.get("name") or "")).strip(),
+            "title": _tw(str(r.get("title") or "")).strip(),
+            "note": _tw(str(r.get("note") or "")).strip(),
+            "points": [p for p in (_tw(str(x)).strip()
+                                   for x in (r.get("points") or [])) if p],
+        }
+        if not (item["name"] or item["title"] or item["points"]):
+            continue
+        if item["role"] not in ("主要", "輔助"):
+            item["role"] = "主要"
+        responders.append(item)
+    return {"points": points, "responders": responders}
+
+
 def structure(text, keywords=None, timeout=180):
     out = llm_structure(text, timeout=timeout)
     if out:
-        out["fallback"] = False
-        return out
+        cleaned = _clean_structure(out)
+        if cleaned["points"]:
+            cleaned["fallback"] = False
+            return cleaned
     return {"points": [excerpt(text, keywords)], "responders": [], "fallback": True}
 
 def render_text(s):

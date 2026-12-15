@@ -1,11 +1,97 @@
 """順稿與雙重檢查（步驟2/3/5）：順稿、字詞檢查、語意檢查回圈。"""
 from __future__ import annotations
-import json, os, re, urllib.request
+import functools, json, os, re, unicodedata, urllib.request
 from .extract import readable
 
 OLLAMA_URL=os.environ.get("OLLAMA_URL","http://127.0.0.1:11434/api/generate")
 OLLAMA_MODEL=os.environ.get("OLLAMA_MODEL","qwen3.5:9b-mlx")
-_FACT_RE=re.compile(r"\d[\d,\.]*\s*(?:%|％|萬|億|個|年|月|日|週|天)?")
+
+_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4,
+              "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_SMALL = {"十": 10, "百": 100, "千": 1000}
+_CN_BIG = {"萬": 10000, "億": 100000000}
+_MULT = {**_CN_SMALL, **_CN_BIG}
+_CN_CHARS = "零〇一二兩三四五六七八九十百千萬億"
+_CN_RUN = re.compile(f"[{_CN_CHARS}]+")
+_AFTER_OK = set("%％年月日週天個元倍人案件次頁多幾餘")
+_PCT = re.compile(rf"百分之\s*([0-9{_CN_CHARS}]+)")
+_Q = re.compile(r"(?:\d+(?:\.\d+)?[十百千萬億]*)+")
+_TOKEN = re.compile(r"\d+(?:\.\d+)?(?:多|幾)?"
+                    r"(?:[%％年月日週天個元倍人案件次頁])?")
+
+
+def _cn_to_int(s):
+    """中文數字 -> int（三千、六億、一億八千萬、十五）。失敗回 None。"""
+    total = section = number = 0
+    for ch in s:
+        if ch in _CN_DIGITS:
+            number = _CN_DIGITS[ch]
+        elif ch in _CN_SMALL:
+            section += (number or 1) * _CN_SMALL[ch]
+            number = 0
+        elif ch in _CN_BIG:
+            section += number
+            total += (section or 1) * _CN_BIG[ch]
+            section = number = 0
+        else:
+            return None
+    return total + section + number
+
+
+def _cn_sub(m):
+    run = m.group(0)
+    prev = m.string[m.start() - 1:m.start()] if m.start() else ""
+    if prev.isdigit() or prev == ".":
+        return run                     # 1億8千萬：單位交給 _Q 複合解析
+    if len(run) < 2:
+        nxt = m.string[m.end():m.end() + 1]
+        if nxt not in _AFTER_OK:
+            return run               # 「一致性」「一律」不要動
+    val = _cn_to_int(run)
+    return run if val is None else str(val)
+
+
+def _q_sub(m):
+    total = 0.0
+    for num, units in re.findall(r"(\d+(?:\.\d+)?)([十百千萬億]*)", m.group(0)):
+        v = float(num)
+        for u in units:
+            v *= _MULT[u]
+        total += v
+    if total == int(total):
+        return str(int(total))
+    return ("%f" % total).rstrip("0").rstrip(".")
+
+
+def canonical_facts(text):
+    """數量正規化：空白/全半形/千分位、中文數字->阿拉伯、
+    6千萬->60000000、1億8千萬->180000000、百分之五->5%。
+    （v11 fix: 舊版只抓阿拉伯數字+字串比對，空格或中文數字一改就誤判/漏抓）"""
+    t = unicodedata.normalize("NFKC", text or "")
+    t = re.sub(r"\s+", "", t)
+    t = re.sub(r"(?<=\d),(?=\d{3})", "", t)
+    t = _PCT.sub(lambda m: m.group(1) + "%", t)
+    t = _CN_RUN.sub(_cn_sub, t)
+    t = _Q.sub(_q_sub, t)
+    return t
+
+
+def fact_tokens(text):
+    return set(_TOKEN.findall(canonical_facts(text)))
+
+
+@functools.lru_cache(maxsize=1)
+def _opencc():
+    try:
+        from opencc import OpenCC
+        return OpenCC("s2twp")
+    except Exception:
+        return None
+
+
+def _tw(text):
+    cc = _opencc()
+    return cc.convert(text or "") if cc else (text or "")
 
 def _ollama(prompt,timeout=180):
     payload=json.dumps({"model":OLLAMA_MODEL,"prompt":prompt,"stream":False,"think":False}).encode()
@@ -20,17 +106,17 @@ def smooth(text):
     """步驟2順稿：LLM優先，失敗規則清理。原文另存不覆寫由呼叫端負責。"""
     out=_ollama("把以下立法院質詢逐字稿順稿：通順、修同音錯字、去贅詞、補標點；"
                 "數字日期人名照抄原文，不得補出原文沒有的事實。只輸出順稿後文字：\n"+text[:8000])
-    return out or readable(text)
+    return _tw(out) if out else readable(text)
 
 def fact_diff(original,smoothed):
-    """步驟3/5事實檢查：順稿不得出現原文沒有的數字。回傳差異清單。"""
-    orig=set(_FACT_RE.findall(original)); new=set(_FACT_RE.findall(smoothed))
-    return sorted(new-orig)
+    """步驟3/5事實檢查：順稿不得出現原文沒有的數字/期限。回傳差異清單。"""
+    return sorted(fact_tokens(smoothed) - fact_tokens(original))
 
 def check_words(text,roster=None,corrections=None):
     """步驟3 Subagent1：近形詞與人名稱謂檢查，回傳修正後文字與清單。"""
     fixes=[]
-    for wrong,right in (corrections or {}).items():
+    for wrong in sorted((corrections or {}), key=len, reverse=True):
+        right = (corrections or {})[wrong]
         if wrong in text:
             text=text.replace(wrong,right); fixes.append(wrong+"→"+right)
     return text,fixes

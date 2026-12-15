@@ -6,6 +6,8 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
+import os
 from contextlib import redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -133,6 +135,27 @@ class Stage1LineTests(unittest.TestCase):
         notifier.notify(_alert("yellow"))
         self.assertEqual(len(pushed), 1)      # 不分級、不 buffer
         self.assertEqual(pushed[0][1][0]["type"], "flex")
+
+
+class WebhookUrlCleanTests(unittest.TestCase):
+    def test_angle_brackets_stripped(self):
+        from monitor.gchat import _clean_url, load_webhook_url
+        url = "https://chat.googleapis.com/v1/spaces/X/messages?key=k&token=t"
+        self.assertEqual(_clean_url(f"<{url}>"), url)
+        self.assertEqual(_clean_url(f"  <{url}>\n"), url)
+        with unittest.mock.patch.dict("os.environ",
+                                      {"GCHAT_WEBHOOK_URL": f"<{url}>"}):
+            self.assertEqual(load_webhook_url(), url)
+
+    def test_load_from_keychain_strips_brackets(self):
+        from monitor import gchat
+        url = "https://chat.googleapis.com/v1/spaces/X/messages?key=k&token=t"
+        proc = unittest.mock.Mock(returncode=0, stdout=f"<{url}>\n")
+        with unittest.mock.patch.dict("os.environ", {}, clear=False), \
+                unittest.mock.patch.object(gchat.subprocess, "run",
+                                           return_value=proc):
+            os.environ.pop("GCHAT_WEBHOOK_URL", None)
+            self.assertEqual(gchat.load_webhook_url(), url)
 
 
 class Line90PercentTests(unittest.TestCase):

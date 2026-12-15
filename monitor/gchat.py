@@ -23,9 +23,17 @@ KEYCHAIN_SERVICE = "gchat-webhook-url"
 ENV_NAME = "GCHAT_WEBHOOK_URL"
 
 
+def _clean_url(url: str) -> str:
+    """去空白與外層角括號（貼文件範例 `-w '<URL>'` 常把 <> 一起存進來）。"""
+    u = (url or "").strip()
+    while len(u) >= 2 and u[0] == "<" and u[-1] == ">":
+        u = u[1:-1].strip()
+    return u
+
+
 def load_webhook_url(service: str = KEYCHAIN_SERVICE) -> str:
     import os
-    url = os.environ.get(ENV_NAME, "").strip()
+    url = _clean_url(os.environ.get(ENV_NAME, ""))
     if url:
         return url
     try:
@@ -34,7 +42,7 @@ def load_webhook_url(service: str = KEYCHAIN_SERVICE) -> str:
             capture_output=True, text=True, timeout=10,
             errors="replace")
         if out.returncode == 0:
-            return (out.stdout or "").strip()
+            return _clean_url(out.stdout or "")
     except (OSError, subprocess.SubprocessError):
         pass
     return ""
