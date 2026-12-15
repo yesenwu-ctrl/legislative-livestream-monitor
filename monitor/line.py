@@ -145,6 +145,10 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
             _row("應分派", divisions),
             *([_row("摘要", alert.summary[:90])] if alert.summary else []),
         ]
+    structured = getattr(alert, 'structured', None)
+    if structured:
+        from .alert_format import render_flex_body
+        body_contents += render_flex_body(structured)
     body_contents += [
         {"type": "separator", "margin": "md"},
         {"type": "text", "text": text, "size": "sm", "wrap": True,
