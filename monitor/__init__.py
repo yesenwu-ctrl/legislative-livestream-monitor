@@ -6,4 +6,4 @@ SQLite storage -> console alerts. LLM relevance layer and LINE push are
 intentionally not built yet (see README).
 """
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
