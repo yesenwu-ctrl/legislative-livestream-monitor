@@ -30,6 +30,7 @@ class Alert:
     member: str = ""      # 委員
     request: str = ""     # 具體要求
     deadline: str = ""    # 期限
+    structured: dict | None = None  # alert_format.structure() 定版格式
 
 
 def format_timestamp(seconds: float) -> str:

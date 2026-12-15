@@ -88,6 +88,12 @@ def summarize_turn(turn: dict, keywords: list[str] | None = None) -> str:
     text = turn.get("text") or ""
     if not text:
         return ""
+    # 會後線步驟2/3/5：順稿＋字詞檢查＋事實差異回圈（上限2，超限退規則版）
+    try:
+        from .smoothing import verify_and_smooth
+        text = verify_and_smooth(_fix_names(text))["text"] or text
+    except Exception:
+        pass
     out = ollama_summary(text, keywords)
     if out and "【" in out:
         return out.replace("\n\n", "\n")

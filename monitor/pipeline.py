@@ -62,6 +62,19 @@ def notify_alert(notifier, alert, alert_id: int | None = None) -> None:
         notifier.notify(alert)
 
 
+def _structured(window: str, hits) -> dict | None:
+    """即時線定版卡片：Ollama 結構化摘錄，失敗退規則式（標 fallback）。
+    MONITOR_STRUCTURED=0 可關閉（測試/無 Ollama 環境）。"""
+    import os
+    if os.environ.get("MONITOR_STRUCTURED") == "0":
+        return None
+    try:
+        from .alert_format import structure
+        return structure(window, list(hits or []), timeout=60)
+    except Exception:
+        return None
+
+
 def _require(tool: str, hint: str) -> str:
     path = shutil.which(tool)
     if not path:
@@ -243,7 +256,7 @@ def run_pipeline(
     source_url: str | None = None,
     transcriber: Transcriber | None = None,
     vad: str = "energy",
-    vad_threshold: float = 0.02,
+    vad_threshold: float = 0.01,
     max_seconds: float | None = None,
     time_offset: float = 0.0,
     notifier: ConsoleNotifier | None = None,
@@ -282,7 +295,7 @@ def run_pipeline(
             r"我們已經|我們現在|我們的|我想|實際|大概|應該", text))
 
     def handle(segment: Segment) -> None:
-        nonlocal previous_text, pending
+        nonlocal previous_text
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
         text = transcriber.transcribe(segment) if transcriber else ""
@@ -342,7 +355,8 @@ def run_pipeline(
                                request=fields["request"],
                                deadline=fields["deadline"],
                                official=official,
-                               summary=fields.get("summary", "")),
+                               summary=fields.get("summary", ""),
+                               structured=_structured(window, match.all_hits)),
                          alert_id)
             stats["alerts"] += 1
             if followup_seconds > 0:
@@ -485,7 +499,8 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                request=fields["request"],
                                deadline=fields["deadline"],
                                official=official,
-                               summary=fields.get("summary", "")),
+                               summary=fields.get("summary", ""),
+                               structured=_structured(window, match.all_hits)),
                          alert_id)
             stats["alerts"] += 1
             if latency_log:
