@@ -159,6 +159,46 @@ class SpeakerTrackerTests(unittest.TestCase):
             self.assertEqual(tracker.update(text), "主席")
 
 
+class GazetteCorrectionTests(unittest.TestCase):
+    """2026-12-15 公報比對（transcript-20261118-perfect.md）新增的校正/詞條。"""
+
+    def _kw(self):
+        from monitor.keywords import load_keywords
+        return load_keywords(Path(__file__).parent.parent / "keywords.yaml")
+
+    def test_names_from_gazette(self):
+        from monitor.keywords import apply_corrections
+        kw = self._kw()
+        for wrong, right in [("陳青龍", "陳清龍"), ("黃建豪", "黃健豪"),
+                             ("陳靜德", "陳金德"), ("賴之寶", "賴士葆"),
+                             ("何欣存", "何欣純"), ("洪孟凱", "洪孟楷"),
+                             ("許務葛", "徐富癸")]:
+            self.assertIn(right, apply_corrections(wrong, kw.corrections),
+                          wrong)
+
+    def test_terms_from_gazette(self):
+        from monitor.keywords import apply_corrections, match_text
+        kw = self._kw()
+        self.assertIn("數發部", apply_corrections("書法部", kw.corrections))
+        self.assertIn("資通安全署", apply_corrections("治安署", kw.corrections))
+        self.assertIn("深耕", apply_corrections("生根計畫", kw.corrections))
+        for text, term in [("推動算力池與綠色低碳算力", "算力池"),
+                           ("酷澎電商退訂困難", "酷澎"),
+                           ("防制阻詐堵詐", "阻詐"),
+                           ("數位人才深耕計畫", "數位人才深耕")]:
+            m = match_text(text, kw)
+            self.assertIn(term, m.all_hits, text)
+
+    def test_officials_roster_from_gazette(self):
+        from monitor.extract import NameRoster
+        roster = NameRoster.load(
+            Path(__file__).parent.parent / "legislators.yaml",
+            committee="交通委員會")
+        for name in ("林宜敬", "林俊秀", "蔡福隆", "王誠明", "施偉仁",
+                     "龔化中", "陳金德", "陳為祥", "沈恆光"):
+            self.assertIn(name, roster.officials, name)
+
+
 class MeetingAdminTests(unittest.TestCase):
     def test_deadline_announcement_is_yellow(self):
         from monitor.keywords import load_keywords, match_text
