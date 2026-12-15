@@ -666,3 +666,57 @@ class SourceTrackerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PipelineFollowupRegressionTests(unittest.TestCase):
+    """Regression: `pending` was assigned inside handle() without `nonlocal`,
+    so the first VAD segment raised UnboundLocalError (whole pipeline dead)."""
+
+    def test_pipeline_alert_with_followup_runs(self):
+        class FakeTranscriber:
+            def __init__(self):
+                self.texts = [
+                    "數產署這筆預算凍結，請兩週內提出書面報告",
+                    "報告委員，我們會兩週內提出書面報告",
+                    "謝謝委員指教",
+                ]
+                self.i = -1
+
+            def transcribe(self, segment):
+                self.i = min(self.i + 1, len(self.texts) - 1)
+                return self.texts[self.i]
+
+        audio = np.concatenate([tone(2.0), silence(1.2), tone(2.0),
+                                silence(1.2), tone(2.0), silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with redirect_stdout(io.StringIO()):
+                stats = run_pipeline(iter([audio]), keywords=KW,
+                                     store=store, session_id=sid,
+                                     transcriber=FakeTranscriber(),
+                                     followup_seconds=1.0)
+            self.assertGreaterEqual(stats["segments"], 1)
+            self.assertGreaterEqual(stats["alerts"], 1)
+            store.close()
+
+    def test_pipeline_followup_collects_official_reply(self):
+        class FakeTranscriber:
+            def transcribe(self, segment):
+                return "報告委員，我們會兩週內提出書面報告"
+
+        printed = []
+        audio = np.concatenate([tone(2.0), silence(1.2), tone(2.0),
+                                silence(1.2), tone(2.0), silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                run_pipeline(iter([audio]), keywords=KW, store=store,
+                             session_id=sid,
+                             transcriber=FakeTranscriber(),
+                             followup_seconds=0.5)
+            printed.append(buf.getvalue())
+            store.close()
+        self.assertTrue(any(printed))
