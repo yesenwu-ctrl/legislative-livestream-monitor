@@ -31,8 +31,8 @@ def llm_structure(text, timeout=180):
     out.setdefault("responders", [])
     return out
 
-def structure(text, keywords=None):
-    out = llm_structure(text)
+def structure(text, keywords=None, timeout=180):
+    out = llm_structure(text, timeout=timeout)
     if out:
         out["fallback"] = False
         return out

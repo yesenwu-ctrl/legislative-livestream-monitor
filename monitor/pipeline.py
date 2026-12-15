@@ -298,7 +298,7 @@ def run_pipeline(
             r"我們已經|我們現在|我們的|我想|實際|大概|應該", text))
 
     def handle(segment: Segment) -> None:
-        nonlocal previous_text
+        nonlocal previous_text, pending
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
         text = transcriber.transcribe(segment) if transcriber else ""
