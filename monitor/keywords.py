@@ -488,7 +488,9 @@ def match_text(text: str, kw: KeywordSet, *,
             strong.append("凍結/刪減%")
     if strong and (tier1 or topics):
         level = "red"
-    elif tier1 or topics or (strong and not tier3):
+    elif tier1 or topics or (strong and not tier3
+            and not any(x in norm for x in ("運輸安全調查委員會", "運安會",
+                        "報告事項", "宣讀", "處理115年度", "處理114年度"))):
         # strong 單獨出現（主決議/書面報告/凍結%）也通報：
         # 預算審查脈絡下這類要求本身就是署業務，漏報代價高於誤報；
         # 第1階段已不分級，yellow 僅為內部標記。

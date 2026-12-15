@@ -134,8 +134,8 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
                                                           alert.level)))
     body_contents += [
         _row("時間", format_timestamp(alert.start_sec)),
-        _row("質詢委員", alert.member or "（未辨識）"),
-        _row("被質詢人", alert.official or "（待核對）"),
+        _row("質詢委員", "程序宣讀" if alert.member == "主席" else (alert.member or "（未辨識）")),
+        _row("被質詢人", "（程序宣讀，無回應者）" if alert.member == "主席" else (alert.official or "（待核對）")),
         _row("議題", hits),
         _row("要求", alert.request or "無"),
         _row("期限", alert.deadline or "無"),

@@ -443,7 +443,13 @@ def excerpt(text: str, keywords: list[str] | None = None,
         picked.append(readable(c).rstrip("。"))
         if len("；".join(picked)) >= limit * 0.7 or len(picked) == 2:
             break
-    return "；".join(picked)[:limit] + "。"
+    joined = "；".join(picked)
+    if len(joined) > limit:
+        cut = joined[:limit]
+        # 退到子句邊界，不留截斷殘字
+        idx = max(cut.rfind("；"), cut.rfind("，"), cut.rfind("、"))
+        joined = cut[:idx] if idx > limit * 0.4 else cut
+    return joined.rstrip("；，、") + "。"
 
 
 def extract_fields(text: str, tracker: SpeakerTracker | None = None) -> dict:
