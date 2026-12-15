@@ -108,7 +108,7 @@ def _ollama(prompt,timeout=180,options=None):
 def smooth(text):
     """步驟2順稿：LLM優先，失敗規則清理。原文另存不覆寫由呼叫端負責。"""
     out=_ollama("把以下立法院質詢逐字稿順稿：通順、修同音錯字、去贅詞、補標點；"
-                "數字日期人名照抄原文，不得補出原文沒有的事實。只輸出順稿後文字：\n"+text[:8000])
+                "數字一律用阿拉伯數字（年度、重量、金額、百分比、數量、日期），不得國字與阿拉伯數字混用；人名照抄原文，不得補出原文沒有的事實。只輸出順稿後文字：\n"+text[:8000])
     return _tw(out) if out else readable(text)
 
 def fact_diff(original,smoothed):
