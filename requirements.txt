@@ -1,0 +1,22 @@
+# 執行環境（macOS Apple Silicon，Python 3.12）
+# 建立環境：python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+# 核心
+numpy>=1.26
+PyYAML>=6.0
+yt-dlp>=2024.0
+
+# 轉錄（Apple Silicon）
+mlx-whisper>=0.4; sys_platform == "darwin"
+
+# 繁簡轉換（ASR 必需，缺席時轉錄會拒絕執行）
+opencc-python-reimplemented>=0.1.7
+
+# 委員姓名拼音校正（車 油耗→游顥、陳慶榮→陳清龍）
+pypinyin>=0.51
+
+# 逐字稿影像/PDF 產出（Chrome headless 呼叫 + JPEG 轉檔）
+pillow>=10.0
+
+# 選用：Silero VAD（--vad silero，會拉 torch）
+# silero-vad>=5.0

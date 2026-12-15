@@ -1,0 +1,161 @@
+"""規則式欄位抽取測試（委員 / 要求 / 期限）與名冊校正（v6）。"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from monitor.extract import (NameRoster, SpeakerTracker, extract_deadline,
+                             extract_fields, extract_request)
+from monitor.keywords import load_keywords
+from monitor.pipeline import run_text_file
+from monitor.storage import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+KW = load_keywords(ROOT / "keywords.yaml")
+
+
+class DeadlineTests(unittest.TestCase):
+    def test_relative_deadlines(self):
+        cases = {
+            "請兩週內提出書面報告": "兩週內",
+            "一個月內回覆": "一個月內",
+            "三日內說明": "三日內",
+            "10天內提出": "10天內",
+            "今年年底前完成": "年底",
+            "本會期結束前提出": "會期",
+            "12月31日前送達": "12月31日前",
+            "115年12月31日前": "115年12月31日前",
+            "限期提出報告": "限期提出",
+        }
+        for text, expected in cases.items():
+            self.assertIn(expected, extract_deadline(text), text)
+
+    def test_no_deadline(self):
+        self.assertEqual(extract_deadline("這個計畫的重點是什麼"), "")
+        self.assertEqual(extract_deadline(""), "")
+
+
+class RequestTests(unittest.TestCase):
+    def test_picks_demand_sentence(self):
+        text = ("這聽起來不錯，但是我們希望委員支持。"
+                "請數產署兩週內提出書面報告。"
+                "另外今天天氣很好。")
+        self.assertIn("提出書面報告", extract_request(text))
+
+    def test_picks_freeze_sentence(self):
+        self.assertIn("預算凍結", extract_request("數產署這筆預算凍結，請提書面報告"))
+
+    def test_no_demand(self):
+        self.assertEqual(extract_request("今天天氣很好，我們休息十分鐘"), "")
+
+    def test_truncates(self):
+        long_text = "要求" + "說明" * 60
+        self.assertLessEqual(len(extract_request(long_text)), 61)
+
+
+class RosterTests(unittest.TestCase):
+    def setUp(self):
+        self.roster = NameRoster(
+            all_members=["萬美玲", "洪孟楷", "徐富癸", "許智傑", "李昆澤",
+                         "賴士葆", "黃健豪", "洪毓祥", "林倩綺", "陳素月",
+                         "陳清龍", "李坤城"],
+            committee_members=["萬美玲", "洪孟楷", "徐富癸", "許智傑", "李昆澤",
+                               "黃健豪", "陳素月", "陳清龍"])
+
+    def test_exact_name_unchanged(self):
+        self.assertEqual(self.roster.correct("萬美玲"), "萬美玲")
+
+    def test_committee_member_corrected(self):
+        self.assertEqual(self.roster.correct("萬美林"), "萬美玲")
+        self.assertEqual(self.roster.correct("徐務鬼"), "徐富癸")
+        # P0-2：李坤哲不得校正為李坤城（非本會）；拼音優先→李昆澤
+        self.assertEqual(self.roster.correct("李坤哲"), "李昆澤")
+        self.assertNotEqual(self.roster.correct("李坤哲"), "李坤城")
+
+    def test_non_committee_member_falls_back_to_all(self):
+        self.assertEqual(self.roster.correct("賴士堡"), "賴士葆")
+        self.assertEqual(self.roster.correct("林倩琪"), "林倩綺")
+
+    def test_p0_2_phonetic_cases(self):
+        roster = NameRoster.load(ROOT / "legislators.yaml", "交通委員會")
+        for raw, expected in (("李坤哲", "李昆澤"), ("萬美林", "萬美玲"),
+                              ("洪夢凱", "洪孟楷"), ("徐務鬼", "徐富癸"),
+                              ("洪玉祥", "洪毓祥"), ("油耗", "游顥"),
+                              ("黃亞萍", "黃雅萍"), ("陳慶榮", "陳清龍")):
+            self.assertEqual(roster.correct(raw), expected, raw)
+
+    def test_ambiguous_keeps_raw(self):
+        # 陳慶榮與陳清龍同音（r/l 混同）→ 唯一候選，校正為陳清龍
+        self.assertEqual(self.roster.correct("陳慶榮"), "陳清龍")
+        # 真的無法對應（不在名冊）→ 回空字
+        self.assertEqual(self.roster.correct("張三豐"), "")
+
+    def test_unknown_name_kept(self):
+        self.assertEqual(self.roster.correct("尤號"), "")   # 此測試名冊無同音候選
+        self.assertEqual(self.roster.correct(""), "")
+
+    def test_load_yaml(self):
+        roster = NameRoster.load(ROOT / "legislators.yaml", committee="交通委員會")
+        self.assertGreater(len(roster.all_members), 100)
+        self.assertIn("萬美玲", roster.committee_members)
+
+
+class SpeakerTrackerTests(unittest.TestCase):
+    def test_tracks_chair_announcement(self):
+        roster = NameRoster(["萬美玲"], ["萬美玲"])
+        tracker = SpeakerTracker(roster)
+        self.assertEqual(tracker.update("現在我們請登記第一位委員"), "主席")
+        # 唱名那段是主席（不再誤掛成委員）
+        self.assertEqual(tracker.update("萬美林委員發言"), "主席")
+        # 之後的委員發言段落歸屬該委員（名冊校正）
+        self.assertEqual(tracker.update("請數產署說明"), "萬美玲")
+
+    def test_thanks_clears_member(self):
+        roster = NameRoster(["洪孟楷"], ["洪孟楷"])
+        tracker = SpeakerTracker(roster)
+        self.assertEqual(tracker.update("洪夢凱委員發言"), "主席")
+        self.assertEqual(tracker.update("請署長說明"), "洪孟楷")
+        self.assertEqual(tracker.update("謝謝洪孟楷委員"), "主席")
+        # 致謝後委員已清空；「請署長說明」屬議事句
+        self.assertEqual(tracker.update("請署長說明"), "主席")
+
+    def test_stopwords_not_names(self):
+        tracker = SpeakerTracker()
+        # 停用詞（各位/全體）不會被當成委員姓名；議事句一律歸「主席」
+        for text in ("請問各位委員對議事錄有沒有意見",
+                     "請各位委員參閱書面報告",
+                     "現在我們請登記第一位委員"):
+            self.assertEqual(tracker.update(text), "主席")
+
+
+class TextFileFieldTests(unittest.TestCase):
+    def test_fields_written_to_alert_and_console(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            txt = Path(tmp) / "t.txt"
+            txt.write_text(
+                "0 現在我們請登記第一位委員\n"
+                "10 萬美林委員發言\n"
+                "60 數產署這筆預算凍結，請兩週內提出書面報告\n",
+                encoding="utf-8")
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("t")
+            roster = NameRoster(["萬美玲"], ["萬美玲"])
+            import io
+            from contextlib import redirect_stdout
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                run_text_file(str(txt), keywords=KW, store=store,
+                              session_id=sid, roster=roster)
+            row = store.conn.execute(
+                "SELECT member, request, deadline FROM alerts").fetchone()
+            store.close()
+            self.assertEqual(row[0], "萬美玲")
+            self.assertIn("提出書面報告", row[1] or "")
+            self.assertEqual(row[2], "兩週內")
+            self.assertIn("委員：萬美玲", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

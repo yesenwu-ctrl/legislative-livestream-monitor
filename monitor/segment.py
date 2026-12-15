@@ -1,0 +1,176 @@
+"""Voice-activity segmentation.
+
+Default: energy VAD (numpy only) with an adaptive threshold: the
+configured threshold is a cap, and the effective threshold drops
+toward the observed noise floor (floor 0.0025 RMS) so quiet speech
+(e.g. amplitude 0.01 sine, RMS 0.0071) is not lost. Force-split
+segments keep 1.5s of overlap so a sentence cut at max_seconds is
+not lost at the boundary; keyword matching additionally uses the
+previous segment as context. Segment end_sec always matches the
+samples actually returned (trailing silence trimmed).
+
+Silero VAD remains an optional batch segmenter for files only.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+SAMPLE_RATE = 16000
+
+
+@dataclass
+class Segment:
+    start: float
+    end: float
+    samples: np.ndarray
+
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
+
+
+class EnergySegmenter:
+    """Streaming energy VAD. Feed float32 PCM chunks, get Segments."""
+
+    def __init__(
+        self,
+        sample_rate: int = SAMPLE_RATE,
+        frame_seconds: float = 0.03,
+        threshold: float = 0.01,        # RMS cap; adapts down to noise floor
+        silence_hold: float = 0.6,
+        max_seconds: float = 15.0,
+        min_seconds: float = 0.4,
+        pre_roll: float = 0.3,
+        overlap_seconds: float = 1.5,   # kept across force-splits
+    ):
+        self.sample_rate = sample_rate
+        self.frame = int(sample_rate * frame_seconds)
+        self.threshold = threshold
+        self.silence_hold_frames = max(1, int(silence_hold / frame_seconds))
+        self.max_frames = int(max_seconds / frame_seconds)
+        self.min_seconds = min_seconds
+        self.pre_roll_frames = int(pre_roll / frame_seconds)
+        self.overlap_frames = int(overlap_seconds / frame_seconds)
+
+        self._pending = np.empty(0, dtype=np.float32)
+        self._frame_index = 0
+        self._speech: list[np.ndarray] = []
+        self._speech_start_frame: int | None = None
+        self._pre_roll: list[np.ndarray] = []
+        self._silence_frames = 0
+        self._noise_floor: float | None = None
+
+    def _effective_threshold(self) -> float:
+        if self._noise_floor is None:
+            return min(self.threshold, 0.0025) if self.threshold > 0.0025 else self.threshold
+        adaptive = max(0.0025, self._noise_floor * 4.0)
+        return min(self.threshold, adaptive)
+
+    def _emit(self, end_frame: int) -> Segment | None:
+        if self._speech_start_frame is None or not self._speech:
+            return None
+        samples = np.concatenate(self._speech)
+        start_frame = self._speech_start_frame
+        # Trim samples to exactly [start_frame, end_frame) so that
+        # end-start == len(samples)/sample_rate (no 0.6s silence tail).
+        keep = max(0, (end_frame - start_frame) * self.frame)
+        samples = samples[:keep]
+        start = start_frame * self.frame / self.sample_rate
+        end = start + len(samples) / self.sample_rate
+        self._speech = []
+        self._speech_start_frame = None
+        self._silence_frames = 0
+        if end - start < self.min_seconds:
+            return None
+        return Segment(start=start, end=end, samples=samples)
+
+    def feed(self, chunk: np.ndarray) -> list[Segment]:
+        out: list[Segment] = []
+        self._pending = np.concatenate([self._pending, chunk.astype(np.float32)])
+        while len(self._pending) >= self.frame:
+            frame = self._pending[: self.frame]
+            self._pending = self._pending[self.frame:]
+            rms = float(np.sqrt(np.mean(frame.astype(np.float64) ** 2))) if len(frame) else 0.0
+            is_speech = rms >= self._effective_threshold()
+            if not is_speech:
+                # Track noise floor from non-speech frames.
+                self._noise_floor = rms if self._noise_floor is None else (
+                    0.9 * self._noise_floor + 0.1 * rms)
+
+            if self._speech_start_frame is None:
+                if is_speech:
+                    self._speech_start_frame = self._frame_index - len(self._pre_roll)
+                    self._speech = list(self._pre_roll) + [frame]
+                    self._pre_roll = []
+                    self._silence_frames = 0
+                else:
+                    self._pre_roll.append(frame)
+                    if len(self._pre_roll) > self.pre_roll_frames:
+                        self._pre_roll.pop(0)
+            else:
+                self._speech.append(frame)
+                self._silence_frames = 0 if is_speech else self._silence_frames + 1
+                speech_frames = self._frame_index - self._speech_start_frame + 1
+                if self._silence_frames >= self.silence_hold_frames:
+                    seg = self._emit(self._frame_index - self._silence_frames + 1)
+                    if seg:
+                        out.append(seg)
+                elif speech_frames >= self.max_frames:
+                    tail = self._speech[-self.overlap_frames:] if self.overlap_frames else []
+                    seg = self._emit(self._frame_index + 1)
+                    if seg:
+                        out.append(seg)
+                    # Continue with overlap so boundary words survive.
+                    self._speech_start_frame = self._frame_index + 1 - len(tail)
+                    self._speech = list(tail)
+                    self._silence_frames = 0
+            self._frame_index += 1
+        return out
+
+    def flush(self) -> list[Segment]:
+        seg = self._emit(self._frame_index)
+        return [seg] if seg else []
+
+
+def segment_audio(samples: np.ndarray, **kwargs) -> list[Segment]:
+    seg = EnergySegmenter(**kwargs)
+    return seg.feed(samples) + seg.flush()
+
+
+def segment_audio_silero(samples: np.ndarray, sample_rate: int = SAMPLE_RATE,
+                         max_seconds: float = 15.0, min_seconds: float = 0.4,
+                         overlap_seconds: float = 1.5) -> list[Segment]:
+    """Optional Silero VAD batch segmentation (files only).
+
+    Raises ImportError with a clear message when not installed.
+    Segments shorter than min_seconds are dropped; force-splits
+    keep overlap_seconds of audio.
+    """
+    try:
+        import torch
+        from silero_vad import get_speech_timestamps, load_silero_vad
+    except ImportError as exc:
+        raise ImportError(
+            "Silero VAD not installed. Install with: pip install silero-vad "
+            "(pulls in torch), or use the default --vad energy."
+        ) from exc
+
+    model = load_silero_vad()
+    wav = torch.from_numpy(np.ascontiguousarray(samples, dtype=np.float32))
+    stamps = get_speech_timestamps(wav, model, sampling_rate=sample_rate)
+    out: list[Segment] = []
+    overlap = int(overlap_seconds * sample_rate)
+    for ts in stamps:
+        start, end = ts["start"], ts["end"]
+        while end - start > int(max_seconds * sample_rate):
+            cut = start + int(max_seconds * sample_rate)
+            if (cut - start) / sample_rate >= min_seconds:
+                out.append(Segment(start / sample_rate, cut / sample_rate,
+                                   samples[start:cut]))
+            start = max(start, cut - overlap)
+        if (end - start) / sample_rate >= min_seconds:
+            out.append(Segment(start / sample_rate, end / sample_rate,
+                               samples[start:end]))
+    return out

@@ -1,0 +1,419 @@
+"""Pipeline: audio source -> VAD -> ASR -> keyword match -> SQLite.
+
+v2 hardening (2026-12-14 cross-model review):
+- subprocess failures raise instead of silently reporting success;
+  zero segments is an error, never a quiet "完成：0 段".
+- keyword matching uses the previous segment as sliding context so
+  cross-segment red alerts are not lost; start_sec is the current
+  segment's.
+- ASR refuses to run without OpenCC (simplified output would make
+  every traditional keyword miss); --no-asr / --text-file unaffected.
+- condition_on_previous_text=False when the installed API supports
+  it; pure-hotword echo segments are dropped.
+
+v3 (2026-12-14 B1/B2 real-ASR test):
+- initial_prompt is OFF by default: re-applying hotwords every
+  segment replaced ~10s of real speech with a hotword echo
+  (video 32:42). Proper nouns are handled by the corrections table
+  instead. v4 removes the --hotwords-prompt flag entirely: with it
+  on, the echo filter cleared a real 15s budget segment wholesale
+  (content loss), so it is not a safe experiment switch.
+- mlx-whisper already caches weights process-wide (ModelHolder in
+  mlx_whisper.transcribe, verified 0.4.3); v2's _install_model_cache
+  was a no-op and is removed.
+- --time-offset shifts YouTube links for windowed test clips.
+
+v4: one SourceTracker per session (audio and text-file paths) holds
+the speaking-context state across segments; long proper nouns are
+fuzzy-matched in keywords.py.
+"""
+from __future__ import annotations
+
+import inspect
+import re
+import shutil
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+
+import numpy as np
+
+from .extract import (SpeakerTracker, extract_deadline,
+                      extract_fields, extract_request, summarize)
+from .keywords import (AlertDeduper, KeywordSet, SourceTracker,
+                       match_with_context, normalize)
+from .notify import Alert, ConsoleNotifier, format_timestamp, youtube_timestamp_link
+from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
+from .storage import Store
+
+DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
+CHUNK_SAMPLES = SAMPLE_RATE
+
+
+
+def notify_alert(notifier, alert, alert_id: int | None = None) -> None:
+    """Call the notifier, passing alert_id when it supports it (LINE
+    bookkeeping needs the row id; console notifiers ignore it)."""
+    try:
+        notifier.notify(alert, alert_id=alert_id)
+    except TypeError:
+        notifier.notify(alert)
+
+
+def _require(tool: str, hint: str) -> str:
+    path = shutil.which(tool)
+    if not path:
+        raise RuntimeError(f"{tool} not found. {hint}")
+    return path
+
+
+def _close_proc(proc: subprocess.Popen) -> None:
+    """Terminate if still running, wait, and close pipes.
+
+    Closing stdout/stderr before raising/returning is what prevents
+    ResourceWarning: unclosed file <_io.BufferedReader> (v2 B2 test).
+    """
+    if proc.poll() is None:
+        proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    for stream in (proc.stdout, proc.stderr, proc.stdin):
+        if stream is not None and not stream.closed:
+            stream.close()
+
+
+def pcm_chunks_from_file(path: str) -> Iterator[np.ndarray]:
+    ffmpeg = _require("ffmpeg", "Install with: brew install ffmpeg")
+    proc = subprocess.Popen(
+        [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar",
+         str(SAMPLE_RATE), "-f", "f32le", "-"],
+        stdout=subprocess.PIPE,
+    )
+    try:
+        yield from _read_pcm(proc, f"ffmpeg 讀取檔案 {path}")
+    finally:
+        _close_proc(proc)
+
+
+def pcm_chunks_from_url(url: str) -> Iterator[np.ndarray]:
+    yt_dlp = _require("yt-dlp", "Install with: pip install yt-dlp (or brew install yt-dlp)")
+    ffmpeg = _require("ffmpeg", "Install with: brew install ffmpeg")
+    # No -q: yt-dlp errors must be visible, not silently swallowed.
+    downloader = subprocess.Popen(
+        [yt_dlp, "--no-warnings", "-f", "bestaudio/best", "-o", "-", url],
+        stdout=subprocess.PIPE,
+    )
+    decoder = subprocess.Popen(
+        [ffmpeg, "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar",
+         str(SAMPLE_RATE), "-f", "f32le", "-"],
+        stdin=downloader.stdout, stdout=subprocess.PIPE,
+    )
+    if downloader.stdout:
+        downloader.stdout.close()
+    try:
+        yield from _read_pcm(decoder, "ffmpeg 解碼串流")
+        downloader.wait()
+        if downloader.returncode not in (0, None):
+            raise RuntimeError(
+                f"yt-dlp 下載失敗（exit {downloader.returncode}）：{url}；"
+                "請確認連結有效、直播未結束（錯誤訊息見上方 stderr）")
+    finally:
+        _close_proc(decoder)
+        _close_proc(downloader)
+
+
+def _read_pcm(proc: subprocess.Popen, label: str = "ffmpeg") -> Iterator[np.ndarray]:
+    assert proc.stdout is not None
+    bytes_per_chunk = CHUNK_SAMPLES * 4
+    try:
+        while True:
+            data = proc.stdout.read(bytes_per_chunk)
+            if not data:
+                break
+            yield np.frombuffer(data[: len(data) - (len(data) % 4)],
+                                dtype=np.float32).copy()
+    finally:
+        # Runs on normal EOF, on error, and on GeneratorExit (consumer
+        # stopped early): pipes are always closed before any raise.
+        _close_proc(proc)
+    if proc.returncode not in (0, None):
+        raise RuntimeError(
+            f"{label} 失敗（exit {proc.returncode}）；"
+            "來源可能不存在、格式不支援或串流已結束")
+
+
+def is_hotword_echo(text: str, hotwords: list[str]) -> bool:
+    """True when transcript is just hotwords echoed back (Whisper
+    hallucination). v3 adds repeated-phrase detection: the B2 32:42
+    segment was 「數位發展部、數位發展部、數位發展部、資通通報查詢網」
+    — removing hotwords left a 7-char near-miss, so the v2 residual
+    check missed it. A hotword repeated >=3 times covering most of
+    the segment, or any token repeated >=3 times as the majority,
+    counts as echo."""
+    norm = normalize(text)
+    if not norm:
+        return True
+    clean = re.sub(r"[，。、,.!?！？:：;；\-—\s]", "", norm)
+    if not clean:
+        return True
+    for word in hotwords:
+        nw = normalize(word)
+        if nw and clean.count(nw) >= 3 \
+                and clean.count(nw) * len(nw) >= len(clean) / 2:
+            return True
+    tokens = [t for t in re.split(r"[，。、,.!?！？:：;；\-—\s]+", norm) if t]
+    if tokens:
+        most = max(tokens.count(t) for t in set(tokens))
+        if most >= 3 and most > len(tokens) / 2:
+            return True
+    rest = clean
+    for word in sorted(hotwords, key=len, reverse=True):
+        rest = rest.replace(normalize(word), "")
+    return len(rest) <= 2
+
+
+class Transcriber:
+    """mlx-whisper wrapper. Refuses to run without OpenCC."""
+
+    def __init__(self, model: str = DEFAULT_MODEL, language: str = "zh",
+                 hotwords: list[str] | None = None):
+        self._converter = self._load_opencc()  # raises if missing
+        try:
+            import mlx_whisper
+        except ImportError as exc:
+            raise RuntimeError(
+                "mlx-whisper not installed (Apple Silicon only). "
+                "Install with: pip install mlx-whisper\n"
+                "Or run with --no-asr to test capture/segmentation only."
+            ) from exc
+        # No model-cache shim: mlx-whisper caches weights itself
+        # (ModelHolder in mlx_whisper.transcribe; verified on 0.4.3
+        # in the B2 test — repeated transcribes showed no reload).
+        self._mlx_whisper = mlx_whisper
+        self.model = model
+        self.language = language
+        # No initial_prompt ever (v4): per-segment hotword prompts
+        # caused whole-segment echo hallucination / content loss.
+        # hotwords remain only for the echo filter below.
+        self.hotwords = hotwords or []
+
+    @staticmethod
+    def _load_opencc():
+        try:
+            from opencc import OpenCC
+        except Exception as exc:
+            raise RuntimeError(
+                "未安裝 OpenCC，拒絕執行 ASR：Whisper zh 輸出可能是簡體，"
+                "會讓所有繁體關鍵詞失效且看似成功。"
+                "安裝：pip install opencc-python-reimplemented"
+                "（或用 --no-asr / --text-file 測試其他層）") from exc
+        return OpenCC("s2twp")
+
+    def transcribe(self, segment: Segment) -> str:
+        kwargs = dict(path_or_hf_repo=self.model, language=self.language)
+        try:
+            params = inspect.signature(self._mlx_whisper.transcribe).parameters
+        except (TypeError, ValueError):
+            params = {}
+        if "condition_on_previous_text" in params:
+            kwargs["condition_on_previous_text"] = False
+        result = self._mlx_whisper.transcribe(segment.samples, **kwargs)
+        text = (result.get("text") or "").strip()
+        text = self._converter.convert(text)
+        if self.hotwords and is_hotword_echo(text, self.hotwords):
+            return ""
+        return text
+
+
+def run_pipeline(
+    chunks: Iterator[np.ndarray],
+    *,
+    keywords: KeywordSet,
+    store: Store,
+    session_id: int,
+    source_url: str | None = None,
+    transcriber: Transcriber | None = None,
+    vad: str = "energy",
+    vad_threshold: float = 0.01,
+    max_seconds: float | None = None,
+    time_offset: float = 0.0,
+    notifier: ConsoleNotifier | None = None,
+    roster=None,
+) -> dict[str, int]:
+    notifier = notifier or ConsoleNotifier()
+    deduper = AlertDeduper()
+    tracker = SourceTracker()
+    speakers = SpeakerTracker(roster)
+    segmenter = EnergySegmenter(threshold=vad_threshold)
+    stats = {"segments": 0, "alerts": 0}
+    elapsed = 0.0
+    previous_text = ""
+    recent: list[str] = []          # 近 3 段：抽要求/期限的上下文窗
+
+    def handle(segment: Segment) -> None:
+        nonlocal previous_text
+        text = transcriber.transcribe(segment) if transcriber else ""
+        match = (match_with_context(previous_text, text, keywords,
+                                    tracker=tracker) if text else None)
+        if text:
+            previous_text = text
+        if text:
+            recent.append(text)
+            del recent[:-3]
+        if text:
+            fields = extract_fields(text, speakers)
+            window = " ".join(recent)
+            fields["request"] = extract_request(window)
+            fields["deadline"] = extract_deadline(window)
+            fields["summary"] = summarize(window, match.all_hits
+                                          if match else None)
+        else:
+            fields = {"member": speakers.member, "request": "",
+                      "deadline": "", "summary": ""}
+        level = match.level if match else "none"
+        segment_id = store.add_segment(
+            session_id, segment.start, segment.end, text, level,
+            source=match.source if match else "unknown",
+            member=fields["member"] or None)
+        stats["segments"] += 1
+        stamp = format_timestamp(segment.start)
+        if text:
+            print(f"[{stamp}] {text}")
+        else:
+            print(f"[{stamp}] （語音段 {segment.duration:.1f}s，未轉錄）")
+        if match and match.is_alert and deduper.should_alert(match, segment.start):
+            link = (youtube_timestamp_link(source_url,
+                                           segment.start + time_offset)
+                    if source_url else None)
+            alert_id = store.add_alert(session_id, segment_id, match.level,
+                                       segment.start, match.all_hits,
+                                       match.divisions, text, link,
+                                       source=match.source,
+                                       reason=match.reason or None,
+                                       member=fields["member"] or None,
+                                       request=fields["request"] or None,
+                                       deadline=fields["deadline"] or None,
+                                       summary=fields.get("summary") or None)
+            notify_alert(notifier,
+                         Alert(level=match.level, start_sec=segment.start,
+                               text=text, keywords=match.all_hits,
+                               divisions=match.divisions, youtube_link=link,
+                               source=match.source, reason=match.reason,
+                               member=fields["member"],
+                               request=fields["request"],
+                               deadline=fields["deadline"],
+                               summary=fields.get("summary", "")),
+                         alert_id)
+            stats["alerts"] += 1
+
+    if vad == "silero":
+        buffer = []
+        for chunk in chunks:
+            buffer.append(chunk)
+            elapsed += len(chunk) / SAMPLE_RATE
+            if max_seconds and elapsed >= max_seconds:
+                break
+        samples = np.concatenate(buffer) if buffer else np.empty(0, dtype=np.float32)
+        for segment in segment_audio_silero(samples):
+            handle(segment)
+    else:
+        for chunk in chunks:
+            elapsed += len(chunk) / SAMPLE_RATE
+            for segment in segmenter.feed(chunk):
+                handle(segment)
+            if max_seconds and elapsed >= max_seconds:
+                break
+        for segment in segmenter.flush():
+            handle(segment)
+
+    if stats["segments"] == 0:
+        raise RuntimeError(
+            "未切出任何語音段（0 segments）：來源可能無聲、音量過低或"
+            "抓取失敗。請確認來源與音量，或調低 --vad-threshold；"
+            "這不是「會議沒人講話」的成功結果。")
+    return stats
+
+
+_PREFIX_RE = re.compile(r"^(?:\[(\d+(?:\.\d+)?)\]\s*|(\d+(?:\.\d+)?)\t)(.*)$")
+
+
+def parse_text_line(line: str) -> tuple[float | None, str]:
+    """Parse '[125] text' or '125<TAB>text'. Plain leading numbers
+    (e.g. '116 年度…') are NOT timestamps."""
+    m = _PREFIX_RE.match(line)
+    if m:
+        return float(m.group(1) or m.group(2)), m.group(3).strip()
+    return None, line
+
+
+def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
+                  session_id: int, source_url: str | None = None,
+                  time_offset: float = 0.0,
+                  notifier: ConsoleNotifier | None = None,
+                  roster=None) -> dict[str, int]:
+    """Feed pre-transcribed text through matching/storage/alerts.
+
+    Format: one segment per line, optional explicit timestamp prefix
+    '[125] 數位產業署…' or '125<TAB>數位產業署…'. Lines without a
+    prefix get sequential 10s timestamps.
+    """
+    notifier = notifier or ConsoleNotifier()
+    deduper = AlertDeduper()
+    tracker = SourceTracker()
+    speakers = SpeakerTracker(roster)
+    stats = {"segments": 0, "alerts": 0}
+    auto_time = 0.0
+    previous_text = ""
+    recent: list[str] = []
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        start, text = parse_text_line(line)
+        if start is None:
+            start = auto_time
+        auto_time = start + 10.0
+        match = match_with_context(previous_text, text, keywords,
+                                   tracker=tracker)
+        previous_text = text
+        recent.append(text)
+        del recent[:-3]
+        fields = extract_fields(text, speakers)
+        window = " ".join(recent)
+        fields["request"] = extract_request(window)
+        fields["deadline"] = extract_deadline(window)
+        fields["summary"] = summarize(window, match.all_hits)
+        segment_id = store.add_segment(session_id, start, start + 10.0,
+                                       text, match.level,
+                                       source=match.source,
+                                       member=fields["member"] or None)
+        stats["segments"] += 1
+        print(f"[{format_timestamp(start)}] {text}")
+        if match.is_alert and deduper.should_alert(match, start):
+            link = (youtube_timestamp_link(source_url, start + time_offset)
+                    if source_url else None)
+            alert_id = store.add_alert(session_id, segment_id, match.level,
+                                       start, match.all_hits, match.divisions,
+                                       text, link, source=match.source,
+                                       reason=match.reason or None,
+                                       member=fields["member"] or None,
+                                       request=fields["request"] or None,
+                                       deadline=fields["deadline"] or None,
+                                       summary=fields.get("summary") or None)
+            notify_alert(notifier,
+                         Alert(level=match.level, start_sec=start, text=text,
+                               keywords=match.all_hits,
+                               divisions=match.divisions, youtube_link=link,
+                               source=match.source, reason=match.reason,
+                               member=fields["member"],
+                               request=fields["request"],
+                               deadline=fields["deadline"],
+                               summary=fields.get("summary", "")),
+                         alert_id)
+            stats["alerts"] += 1
+    if stats["segments"] == 0:
+        raise RuntimeError(f"文字檔沒有任何段落：{path}")
+    return stats

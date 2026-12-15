@@ -1,0 +1,380 @@
+"""規則式欄位抽取：委員 / 要求 / 期限（v6，LINE-SETUP.md §4-3 的三個「待核對」）。
+
+設計原則：
+- 純規則、零外部依賴、可測試；抽不到就回空字串（卡片顯示「待核對」），
+  絕不猜測、不編造。
+- 委員：以主席唱名（「請…委員發言」「接下來我們請 X委員發言」）為準，
+  SpeakerTracker 跨段記住目前發言委員，直到下一次唱名。
+  ASR 會把姓名聽錯（萬美玲→萬美林），抽到的是 ASR 字形，屬「待核對」性質，
+  故回傳值加註 `*`？不 —— 保持原文，另在 UI 標記「待核對」由 caller 決定。
+- 期限：只抓明確時間詞（兩週內／一個月內／3日內／年底前／本會期／
+  12月31日前／115年X月X日前）；沒有就空字串。
+- 要求：取含強制/要求動詞的句子（凍結、刪減、主決議、書面報告、提出、
+  要求、檢討、說明、送交、回覆、限期），最多 60 字。
+"""
+from __future__ import annotations
+
+import re
+
+_CJK = r"\u4e00-\u9fff"
+
+# 主席唱名 / 委員發言
+_RE_NAME_SPEAK = re.compile(rf"([{_CJK}]{{2,4}})(?:委員|召委)"
+                            rf"(?:發言|質詢|詢問|諮詢)")
+_RE_NAME_INVITE = re.compile(rf"請(?:登記第[一二三四五六七八九十\d]+位)?"
+                            rf"(?:委員|召委)?([{_CJK}]{{2,4}})(?:委員|召委)")
+_RE_CHAIR_NEXT = re.compile(
+    rf"(?:接下來|現在|我們|要|接著|邀請|有請)[^，。]{{0,6}}?請\s*"
+    rf"([{_CJK}]{{2,4}})(?:委員|召委)")
+# 「請X召委」「X委員不在」「謝謝X委員的質詢」等
+_RE_NAME_CALL = re.compile(rf"(?:請|謝謝|感謝)\s*([{_CJK}]{{2,4}})"
+                           rf"(?:委員|召委)")
+_RE_ABSENT = re.compile(rf"([{_CJK}]{{2,4}})(?:委員|召委)(?:不在|請假|缺席)")
+_RE_NAME_SHORT = re.compile(
+    rf"^(?:請|邀請|有請)\s*([{_CJK}]{{2,4}})(?:委員|召委)"
+    rf"(?:諮詢|質詢|發言)?[。，,\s]*$")
+_RE_NEXT_SPEAKER = re.compile(
+    rf"下一位(?:登記發言)?的?委員\s*([{_CJK}]{{2,4}})(?:委員|召委)?")
+
+_NAME_PREFIXES = ("接下來我們要請", "接下來我們請", "接下來請", "現在我們請",
+                  "現在請", "我們要請", "我們請", "有請", "要請", "登記第",
+                  "謝謝", "請", "邀請", "的", "跟", "為")
+
+# 排除明顯不是人名的詞
+_NAME_STOP = {"謝謝", "感謝", "多謝", "請問", "各位", "全體", "出席", "在場", "所有", "主席", "本次", "本案",
+              "提案", "報告", "不分", "執政", "立法", "詢答", "質詢", "發言",
+              "與會", "列席", "備詢", "書記", "議事", "工作", "專案", "研究",
+              "第一位", "第二位", "第三位", "第四位", "第五位"}
+# 名字含這些字樣一律不當人名（避免「問各位」「第一位」被抽出來）
+_NAME_BAD_PARTS = ("各位", "委員", "第", "位", "主席", "報告", "發言", "質詢",
+                   "會議", "程序", "臨時", "提案", "謝謝", "感謝", "請問")
+
+# 期限
+_DEADLINE_PATTERNS = [
+    r"[0-9０-９一二兩三四五六七八九十半幾數]{1,3}(?:週|星期|個月|月|日|天)內",
+    r"(?:今年|本|明|該)?年底(?:前|以前)?",
+    r"(?:本|下|這|該|次)?會期(?:內|結束前)?",
+    r"(?:下|下次|下一次)(?:次)?會議(?:前|以前)?",
+    r"\d{1,2}月\d{1,2}日(?:前|以前)",
+    r"(?:民國|中華民國)?(?:1[0-9]{2}|20[0-9]{2})年\d{1,2}月\d{1,2}日(?:前|以前)?",
+    r"限期(?:提出|改善|回覆|說明)?",
+    r"(?:本|下)週(?:前|以內)?",
+    r"(?:明天|今日)(?:前|以內)?",
+]
+_DEADLINE_RE = re.compile("|".join(_DEADLINE_PATTERNS))
+
+# 要求句
+_DEMAND_WORDS = ("凍結", "刪減", "主決議", "書面報告", "限期", "提出", "要求",
+                 "檢討", "說明", "送交", "回覆", "研議", "核減", "減列",
+                 "專案報告", "承諾")
+_SENTENCE_SPLIT = re.compile(r"[，。；！？,;!?\n]+")
+MAX_REQUEST = 60
+
+
+def _clean_name(raw: str) -> str:
+    """去掉唱名時黏在前面的動詞/助詞（請、謝謝、接下來我們請…）。"""
+    name = raw or ""
+    changed = True
+    while changed:
+        changed = False
+        for prefix in _NAME_PREFIXES:
+            if name.startswith(prefix) and len(name) > len(prefix):
+                name = name[len(prefix):]
+                changed = True
+    return name
+
+
+def _edit_distance(a: str, b: str, cutoff: int = 2) -> int:
+    if abs(len(a) - len(b)) > cutoff:
+        return cutoff + 1
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1,
+                           prev[j - 1] + (ca != cb)))
+        if min(cur) > cutoff:
+            return cutoff + 1
+        prev = cur
+    return prev[-1]
+
+
+_PY_INIT_MERGE = {"zh": "z", "ch": "c", "sh": "s"}
+# 台灣華語 r/l 混同（陳慶榮 → 陳清龍 的「榮/龍」）
+_PY_INIT_EQ = {"r": "l"}
+_PY_FINAL_MERGE = {"eng": "en", "ing": "in"}
+
+
+def _py_syllables(name: str) -> list[str]:
+    from pypinyin import lazy_pinyin
+    return lazy_pinyin(name)
+
+
+def _syll_confusable(a: str, b: str) -> bool:
+    """台灣華語常見混音：zh/z、ch/c、sh/s；eng/en、ing/in。"""
+    def norm(syl: str) -> str:
+        if syl[:1] in _PY_INIT_EQ:
+            syl = _PY_INIT_EQ[syl[:1]] + syl[1:]
+        for ini, rep in _PY_INIT_MERGE.items():
+            if syl.startswith(ini):
+                syl = rep + syl[len(ini):]
+                break
+        for fin, rep in _PY_FINAL_MERGE.items():
+            if syl.endswith(fin):
+                syl = syl[: -len(fin)] + rep
+        return syl
+    return norm(a) == norm(b)
+
+
+def _phonetic_ok(a: str, b: str) -> bool:
+    try:
+        pa, pb = _py_syllables(a), _py_syllables(b)
+    except Exception:
+        return False
+    return (len(pa) == len(pb) and len(pa) > 0
+            and all(_syll_confusable(x, y) for x, y in zip(pa, pb)))
+
+
+class NameRoster:
+    """立法院第 11 屆名冊（legislators.yaml）：把 ASR 聽錯的姓名校正回正式姓名。
+
+    規則：先比對本委員會名單（距離 ≤2 且首字相同），再比對全體委員
+    （距離 1；3 字名且首字相同可到 2）。同距離多個候選 → 不猜，維持原字。
+    """
+
+    def __init__(self, all_members: list[str],
+                 committee_members: list[str] | None = None,
+                 officials: list[str] | None = None):
+        self.all_members = [n for n in (all_members or []) if n]
+        self.committee_members = [n for n in (committee_members or []) if n]
+        self.officials = [n for n in (officials or []) if n]
+        self.aliases: dict[str, str] = {}
+        self.corrections: list[tuple[str, str]] = []
+
+    @classmethod
+    def load(cls, path, committee: str = "交通委員會"):
+        import yaml
+        from pathlib import Path
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        committee_map = data.get("committees") or {}
+        officials = []
+        for ministry in (data.get("officials") or {}).values():
+            if isinstance(ministry, dict):
+                officials.extend(str(v) for v in ministry.values())
+        roster = cls(data.get("all_members") or [],
+                     committee_map.get(committee) or [], officials)
+        roster.aliases = {str(k): str(v) for k, v in
+                          (data.get("aliases") or {}).items()}
+        return roster
+
+    def correct(self, raw: str) -> str:
+        name = (raw or "").strip()
+        if not name:
+            return ""
+        if name in self.all_members or name in self.committee_members:
+            return name
+        if name in self.aliases:
+            self.corrections.append((name, self.aliases[name]))
+            return self.aliases[name]
+        # 2026-12-15 P0-2：拼音（台灣華語混音）優先 + 委員會加權，
+        # 避免「李坤哲→李坤城」這種距離近但非本會委員的錯配。
+        # 例：李坤哲→李昆澤（本會、音近）、洪玉祥→洪毓祥（音同）、
+        #     萬美林→萬美玲、洪夢凱→洪孟楷、徐務鬼→徐富癸、油耗→游顥。
+        pool = set(self.committee_members) | set(self.all_members) | set(self.officials)
+        scored: list[tuple[int, str]] = []
+        for cand in pool:
+            if not cand:
+                continue
+            if cand == name:
+                return cand
+            score = 0
+            if _phonetic_ok(name, cand):
+                score += 6
+            if cand in self.committee_members:
+                score += 1
+            if cand in self.officials:
+                score += 1
+            if cand[0] == name[0]:
+                dist = _edit_distance(name, cand, 2)
+                if dist <= 1:
+                    score += 2
+                elif dist <= 2 and (len(name) >= 3 or len(cand) >= 3):
+                    score += 1
+            if score >= 3:
+                scored.append((score, cand))
+        if scored:
+            scored.sort(reverse=True)
+            if len(scored) == 1 or scored[0][0] > scored[1][0]:
+                chosen = scored[0][1]
+                if chosen != name:
+                    self.corrections.append((name, chosen))
+                return chosen
+            return ""      # 同分多候選 → 不猜
+        # 拼音對不上時，退回「本委員會名單」的 edit distance ≤2（唯一者）
+        if self.committee_members:
+            near = [( _edit_distance(name, c, 2), c)
+                    for c in self.committee_members
+                    if c and c[0] == name[0]
+                    and _edit_distance(name, c, 2) <= 2]
+            if near:
+                best = min(d for d, _ in near)
+                top = [c for d, c in near if d == best]
+                if len(top) == 1:
+                    if top[0] != name:
+                        self.corrections.append((name, top[0]))
+                    return top[0]
+                return ""
+        if self.all_members or self.committee_members:
+            return ""      # 名冊中查無此人 → 視為未辨識，不寫亂碼
+        return name
+
+
+class SpeakerTracker:
+    """跨段追蹤目前發言的委員（以主席唱名為準，可用名冊校正）。"""
+
+    def __init__(self, roster: "NameRoster | None" = None) -> None:
+        self.member = ""
+        self.roster = roster
+        self.raw_member = ""
+        self.chair_intro = False   # 主席介紹在場委員/列席官員的段落中
+        self.chair_intro = False   # 主席介紹在場委員/列席官員的段落中
+
+    def update(self, text: str) -> str:
+        """回傳「這一段的委員」；主席/議事段回空字串（修正 2:33:54 誤掛
+        王安祥的問題：委員致謝後即清空，主席宣讀決議不歸委員）。"""
+        if not text:
+            return self.member
+        if re.search(r"介紹.{0,4}(在場|列席|人員|委員|官員)|也介紹|介紹一下",
+                     text):
+            self.chair_intro = True
+        if self.chair_intro:
+            if re.search(r"委員.{0,2}(發言|質詢|諮詢)", text):
+                self.chair_intro = False
+            else:
+                return "主席"
+        # 「X委員」單獨成段（主席唱名被 ASR 切成獨立短句，如「油耗委員」）
+        m_short = re.fullmatch(rf"\s*([{_CJK}]{{2,4}})委員[，。]?\s*", text)
+        if m_short:
+            nm = _clean_name(m_short.group(1))
+            if (2 <= len(nm) <= 4 and nm not in _NAME_STOP
+                    and not any(b in nm for b in _NAME_BAD_PARTS)):
+                self.raw_member = nm
+                self.member = (self.roster.correct(nm)
+                               if self.roster is not None else nm)
+                return "主席"
+        for pattern in (_RE_NAME_SPEAK, _RE_NAME_INVITE, _RE_CHAIR_NEXT,
+                        _RE_NAME_SHORT, _RE_NEXT_SPEAKER):
+            found = None
+            for match in pattern.finditer(text):
+                name = _clean_name(match.group(1))
+                if not (2 <= len(name) <= 4) or name in _NAME_STOP:
+                    continue
+                if any(bad in name for bad in _NAME_BAD_PARTS):
+                    continue
+                found = name
+                break
+            if found:
+                self.raw_member = found
+                self.member = (self.roster.correct(found)
+                               if self.roster is not None else found)
+                return "主席"   # 唱名段是主席在說話，但 member 已記住委員
+        thanks = re.search(
+            rf"^(?:謝謝|感謝|非常感謝|謝謝您)[，,\s]*(?:我們)?\s*"
+            rf"([{_CJK}]{{2,4}})\s*(?:委員|召委)"
+            rf"(?:的(?:質詢|發言|提醒|關心|指教|支持))?[。，,！!\s]*$",
+            text)
+        if thanks and thanks.group(1) not in _NAME_STOP:
+            self.member = ""
+            return "主席"
+        if (_CHAIR_ONLY_RE.search(text) or _CHAIR_SHORT_RE.match(text.strip())
+                or re.search(rf"登記第|請[^，。]{{0,8}}委員|委員.{{0,2}}發言",
+                             text)):
+            return "主席"
+        # 官員回應段落：延用本回合委員（提醒要歸屬到提出質詢的委員）
+        if self.member:
+            return self.member
+        # 沒有任何委員在台上：主席主持段（介紹/預算審查/決議）或無法辨識
+        if re.search(r"介紹|署長|部長|主委|列席|預算審查|決議|宣讀|"
+                     r"會議|謝謝大家|散會|司長|處長|局長|主秘|主任秘書|"
+                     r"參事|副署長|副主委|議程|截止收件|師長|技正|科長|"
+                     r"專委|參議|組長|主任", text):
+            return "主席"
+        return "委員（未辨識）"
+
+
+_CHAIR_ONLY_RE = re.compile(
+    r"(宣讀|決議|會議結束|散會|報告及.(詢|巡).答完畢|"
+    r"討論事項|預算審查|請議事人員|列入紀錄|刊登報告|"
+    r"登記.{0,2}諮詢|發言完畢|休息|繼續處理.*案|主席有請|"
+    r"我們謝謝.{0,4}(部長|署長|主委|局長|處長|司長)|"
+    r"各位委員.{0,4}(早安|早|好)|"
+    r"委員.{0,2}(請假|不在|缺席))")
+# 短句主席語（整段很短才判定，避免委員內文誤觸）
+_CHAIR_SHORT_RE = re.compile(
+    r"^(謝謝大家|謝謝|開會|休息|散會|宣讀|謝謝主席|"
+    r".{0,6}議程.{0,10}|.{0,8}截止收件.{0,10}|"
+    r"介紹.{0,10}|.{0,4}列席.{0,12})$")
+_SUMMARY_SPLIT = re.compile(r"[，。；！？,;!?\n\s]+")
+
+
+def summarize(text: str, keywords: list[str] | None = None,
+              limit: int = 80) -> str:
+    """1–2 句質詢重點摘錄：優先挑含關鍵詞或要求動詞的句子。"""
+    if not text:
+        return ""
+    pieces = [p.strip() for p in _SUMMARY_SPLIT.split(text) if p.strip()]
+    if not pieces:
+        return ""
+    kws = [k for k in (keywords or []) if k]
+    scored = []
+    for i, piece in enumerate(pieces):
+        if len(piece) < 6:
+            continue
+        score = sum(2 for k in kws if k in piece)
+        score += sum(1 for w in _DEMAND_WORDS if w in piece)
+        score -= 1 if i == 0 else 0
+        scored.append((score, i, piece))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked = []
+    for _score, i, piece in scored:
+        if any(abs(i - j) <= 1 for j in
+               (idx for _, idx, _ in
+                [(0, i2, None) for i2 in
+                 [i for i in range(len(pieces)) if pieces[i] in picked]])):
+            pass
+        picked.append(piece)
+        if len("；".join(picked)) >= 40 or len(picked) == 2:
+            break
+    out = "；".join(picked)[:limit]
+    return out + ("…" if len("；".join(picked)) > limit else "")
+
+
+def extract_deadline(text: str) -> str:
+    """回傳第一個命中的期限字串，沒有就空字串。"""
+    match = _DEADLINE_RE.search(text or "")
+    return match.group(0) if match else ""
+
+
+def extract_request(text: str) -> str:
+    """挑出含要求動詞的句子（最多 MAX_REQUEST 字）。"""
+    if not text:
+        return ""
+    picked: list[str] = []
+    for piece in _SENTENCE_SPLIT.split(text):
+        piece = piece.strip()
+        if len(piece) < 2:
+            continue
+        if any(word in piece for word in _DEMAND_WORDS):
+            picked.append(piece)
+    if not picked:
+        return ""
+    joined = "；".join(picked)
+    return joined[:MAX_REQUEST] + ("…" if len(joined) > MAX_REQUEST else "")
+
+
+def extract_fields(text: str, tracker: SpeakerTracker | None = None) -> dict:
+    """一次抽三個欄位。tracker 會先更新（委員跨段持續）。"""
+    member = tracker.update(text) if tracker is not None else ""
+    return {"member": member,
+            "request": extract_request(text),
+            "deadline": extract_deadline(text)}

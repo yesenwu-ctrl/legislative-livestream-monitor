@@ -1,0 +1,20 @@
+# 憑證與環境
+.env
+*.key
+.venv/
+venv/
+
+# 執行資料（音檔、DB、逐字稿、量測）
+data/
+outputs/
+
+# 舊版與備份（大檔不進版控）
+archive/*.zip
+archive/LINE-整合-舊版/
+*.tar.gz
+
+# Python / macOS
+__pycache__/
+*.pyc
+.DS_Store
+monitor.db

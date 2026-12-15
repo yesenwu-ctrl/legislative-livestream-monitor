@@ -1,0 +1,245 @@
+"""CLI: python -m monitor --url <youtube> | --file <path> | --text-file <path>"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .extract import NameRoster
+from .keywords import load_keywords
+from .pipeline import (
+    DEFAULT_MODEL,
+    Transcriber,
+    pcm_chunks_from_file,
+    pcm_chunks_from_url,
+    run_pipeline,
+    run_text_file,
+)
+from .gchat import GChatClient, GChatNotifier, load_webhook_url
+from .line import LineConfig, LineConfigError, LineNotifier, load_token
+from .notify import ConsoleNotifier, FanoutNotifier
+from .storage import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="monitor",
+        description="立法院直播即時轉錄監測（原型 v5：主控台提醒＋LINE 推播）",
+    )
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--url", help="YouTube 直播或重播連結")
+    src.add_argument("--file", help="本機音訊/影片檔（例如下載好的重播）")
+    src.add_argument("--text-file",
+                     help="已轉錄文字檔（測試提醒層用，不經 ASR；"
+                          "行首可用 [秒] 或 秒<TAB> 標時間）")
+    p.add_argument("--source-url", default=None,
+                   help="提醒連結的來源 URL（--text-file/--file 時用，"
+                        "例如對應的 YouTube 重播連結）")
+    p.add_argument("--model", default=DEFAULT_MODEL,
+                   help=f"mlx-whisper 模型（預設 {DEFAULT_MODEL}）")
+    p.add_argument("--language", default="zh", help="轉錄語言（預設 zh）")
+    p.add_argument("--db", default=str(ROOT / "monitor.db"), help="SQLite 路徑")
+    p.add_argument("--keywords", default=str(ROOT / "keywords.yaml"),
+                   help="關鍵詞 YAML 路徑")
+    p.add_argument("--legislators", default=str(ROOT / "legislators.yaml"),
+                   help="立法院委員名冊 YAML（ASR 姓名校正用；不存在則不校正）")
+    p.add_argument("--vad", choices=["energy", "silero"], default="energy",
+                   help="切段方式（silero 需另裝 silero-vad，僅適合檔案，"
+                        "不可與 --url 併用）")
+    p.add_argument("--vad-threshold", type=float, default=0.01,
+                   help="能量 VAD 的 RMS 門檻上限（預設 0.01；實際門檻會"
+                        "依噪聲底自動下調，低音量可再調低）")
+    p.add_argument("--no-asr", action="store_true",
+                   help="只抓音訊+切段+存檔，不轉錄（測試用）")
+    p.add_argument("--max-seconds", type=float, default=None,
+                   help="最多處理幾秒音訊（測試用）")
+    p.add_argument("--qa-pdf-dir", default=None,
+                   help="為本場每則提醒產出逐字稿節錄 PDF（委員發言＋受質詢人"
+                        "回應），寫入此資料夾（需 Chrome/Chromium）")
+    p.add_argument("--committee", default="交通委員會",
+                   help="本場會議的委員會名稱（校正委員姓名時優先比對，"
+                        "預設 交通委員會）")
+    p.add_argument("--time-offset", type=float, default=0.0,
+                   help="YouTube 連結時間偏移秒數：切段測試時填視窗起點"
+                        "（例如 B2 27:00 起切填 1620），連結 t=start+offset")
+    line = p.add_argument_group("LINE 推播（README LINE 推播設計）")
+    p.add_argument("--stage1", action="store_true",
+                   help="三階段規格第 1 階段：不分紅黃、全部即時通報；"
+                        "LINE 版只放公開事實（不含應分派/摘要）")
+    p.add_argument("--gchat", action="store_true",
+                   help="啟用 Google Chat 推播（主通道；webhook URL 由 "
+                        "Keychain gchat-webhook-url 或 GCHAT_WEBHOOK_URL 讀取）")
+    p.add_argument("--gchat-dry-run", action="store_true",
+                   help="Google Chat 乾跑（只印 payload 不送）")
+    line.add_argument("--line", action="store_true",
+                      help="啟用 LINE 推播（紅→群組即時、黃→個人每小時彙整、"
+                           "綠→不推）")
+    line.add_argument("--line-dry-run", action="store_true",
+                      help="只組訊息並印出，不呼叫 LINE API（不需 token）")
+    line.add_argument("--line-group-id", default="",
+                      help="紅色提醒的群組 ID（邀請官方帳號入群後取得）")
+    line.add_argument("--line-user-id", default="",
+                      help="黃色彙整的個人 user ID")
+    line.add_argument("--line-token-command", default=None,
+                      help="取得 channel access token 的指令"
+                           "（預設讀環境變數／.env／Keychain，不印出）")
+    line.add_argument("--line-keychain-service", default="pi-line-channel-token",
+                      help="Keychain 服務名稱（預設 pi-line-channel-token）")
+    line.add_argument("--line-digest-minutes", type=float, default=60.0,
+                      help="黃色彙整間隔分鐘數（預設 60）")
+    line.add_argument("--line-quota-warn", type=int, default=150,
+                      help="本月推播達此則數時提醒（免費額度 200）")
+    line.add_argument("--line-endpoint", default=None,
+                      help="覆寫 push endpoint（測試用 mock server）")
+    line.add_argument("--line-meeting", default="",
+                      help="卡片標題的會議名稱（例如 交通委員會 115/11/18）")
+    # v4: --hotwords-prompt removed. Per-segment hotword
+    # initial_prompt replaced real speech with echo (v3 B2 32:42)
+    # and, with the echo filter on, cleared a real 15s segment
+    # wholesale. Proper nouns: corrections + fuzzy matching.
+    return p
+
+
+def validate_args(parser: argparse.ArgumentParser, args) -> None:
+    if args.url and args.vad == "silero":
+        parser.error("--vad silero 是批次模式，直播不會即時提醒；"
+                     "--url 請用預設 --vad energy")
+    if args.text_file and args.max_seconds is not None:
+        parser.error("--text-file 不支援 --max-seconds（不會靜默忽略）")
+    if args.text_file and args.no_asr:
+        parser.error("--text-file 本來就不經 ASR，請勿加 --no-asr")
+    if args.time_offset < 0:
+        parser.error("--time-offset 不可為負數")
+    if (args.line_group_id or args.line_user_id) and not (
+            args.line or args.line_dry_run):
+        parser.error("--line-group-id/--line-user-id 需搭配 --line 或 "
+                     "--line-dry-run")
+
+
+def build_notifier(args, store):
+    """Console always; LINE when --line/--line-dry-run is given;
+    Google Chat when --gchat/--gchat-dry-run is given."""
+    console = ConsoleNotifier()
+    gchat_notifier = None
+    if getattr(args, "gchat", False) or getattr(args, "gchat_dry_run", False):
+        url = "" if args.gchat_dry_run else load_webhook_url()
+        client = GChatClient(url, dry_run=bool(args.gchat_dry_run))
+        gchat_notifier = GChatNotifier(client, meeting=args.line_meeting)
+    if not (args.line or args.line_dry_run):
+        if gchat_notifier is not None:
+            return FanoutNotifier(console, gchat_notifier), None, gchat_notifier
+        return console, None, None
+    if not (args.line_group_id or args.line_user_id):
+        raise LineConfigError(
+            "啟用 LINE 需 --line-group-id（紅色→群組）或 --line-user-id"
+            "（黃色彙整→個人）")
+    token = ""
+    if not args.line_dry_run:
+        token = load_token(args.line_token_command,
+                           keychain_service=args.line_keychain_service)
+        if not token:
+            raise LineConfigError(
+                "找不到 channel access token：請設 LINE_CHANNEL_ACCESS_TOKEN、"
+                "專案 .env，或存到 Keychain"
+                f"（security add-generic-password -s {args.line_keychain_service}"
+                " -a $USER -w）")
+    config = LineConfig(group_id=args.line_group_id,
+                        user_id=args.line_user_id, token=token,
+                        digest_minutes=args.line_digest_minutes,
+                        quota_warn=args.line_quota_warn,
+                        dry_run=args.line_dry_run,
+                        stage1=bool(getattr(args, "stage1", False)))
+    if args.line_endpoint:
+        config.endpoint = args.line_endpoint
+    notifier = LineNotifier(config, store=store, meeting=args.line_meeting)
+    if gchat_notifier is not None:
+        return (FanoutNotifier(console, notifier, gchat_notifier),
+                notifier, gchat_notifier)
+    return FanoutNotifier(console, notifier), notifier, None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    validate_args(parser, args)
+    keywords = load_keywords(args.keywords)
+    roster = None
+    if Path(args.legislators).exists():
+        roster = NameRoster.load(args.legislators,
+                                 committee=args.committee)
+    store = Store(args.db)
+    source = args.url or args.file or args.text_file
+    session_id = store.start_session(
+        source, model=None if (args.no_asr or args.text_file) else args.model)
+    print(f"session #{session_id} 來源：{source}  DB：{args.db}")
+    try:
+        built = build_notifier(args, store)
+    except LineConfigError as exc:
+        print(f"錯誤：{exc}", file=sys.stderr)
+        store.close()
+        return 2
+    notifier, line_notifier, gchat_notifier = (
+        built if isinstance(built, tuple) else (built, None, None))
+
+    try:
+        if args.text_file:
+            stats = run_text_file(args.text_file, keywords=keywords,
+                                  store=store, session_id=session_id,
+                                  source_url=args.source_url,
+                                  time_offset=args.time_offset,
+                                  notifier=notifier, roster=roster)
+        else:
+            transcriber = None
+            if not args.no_asr:
+                transcriber = Transcriber(
+                    model=args.model, language=args.language,
+                    hotwords=keywords.hotwords)
+            chunks = (pcm_chunks_from_url(args.url) if args.url
+                      else pcm_chunks_from_file(args.file))
+            stats = run_pipeline(
+                chunks, keywords=keywords, store=store,
+                session_id=session_id,
+                source_url=args.source_url or args.url,
+                transcriber=transcriber, vad=args.vad,
+                vad_threshold=args.vad_threshold,
+                max_seconds=args.max_seconds,
+                time_offset=args.time_offset,
+                notifier=notifier,
+                roster=roster,
+            )
+    except KeyboardInterrupt:
+        print("\n已停止。")
+        stats = store.counts(session_id)
+    except (RuntimeError, ImportError) as exc:
+        print(f"錯誤：{exc}", file=sys.stderr)
+        return 1
+    finally:
+        flush = getattr(notifier, "flush", None)
+        if callable(flush):
+            flush()
+        if args.qa_pdf_dir:
+            from .qa_pdf import generate_for_session
+            made = generate_for_session(store, session_id, args.line_meeting,
+                                        Path(args.qa_pdf_dir))
+            print(f"逐字稿 PDF：{len(made)} 份 → {args.qa_pdf_dir}")
+        if gchat_notifier is not None:
+            gc = gchat_notifier.client
+            print(f"Google Chat：送出 {gc.sent} 則、失敗 {gc.failed} 則"
+                  f"（未設定 webhook 時為 0）")
+        if line_notifier is not None:
+            client = line_notifier.client
+            label = "乾跑" if args.line_dry_run else "送出"
+            print(f"LINE：{label} {client.sent} 則、失敗 {client.failed} 則、"
+                  f"本月累計 {store.line_quota_count()} 則"
+                  f"（綠色不推 {line_notifier.skipped} 則）")
+        store.close()
+
+    print(f"\n完成：{stats['segments']} 個語音段、{stats['alerts']} 則提醒，"
+          f"已存入 {args.db}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
