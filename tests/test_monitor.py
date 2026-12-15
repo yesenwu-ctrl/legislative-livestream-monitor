@@ -720,3 +720,31 @@ class PipelineFollowupRegressionTests(unittest.TestCase):
             printed.append(buf.getvalue())
             store.close()
         self.assertTrue(any(printed))
+
+
+class AdaptiveThresholdTests(unittest.TestCase):
+    """v5: effective threshold from a rolling 20s p10/p90 window.
+    Before, noise_floor only learned from non-speech frames, so in a
+    loud room (no frame below 0.0025) it stayed None forever, the
+    threshold was pinned at 0.0025 and --vad-threshold had no effect."""
+
+    def test_loud_room_with_short_dip_breaks_segments(self):
+        loud = tone(3.0, amp=0.15)               # RMS ~0.106
+        dip = tone(1.0, freq=200.0, amp=0.0113)  # RMS ~0.008
+        segs = segment_audio(np.concatenate([loud, dip, loud]),
+                             threshold=0.02)
+        self.assertEqual(len(segs), 2)
+
+    def test_raised_threshold_takes_effect(self):
+        loud = tone(3.0, amp=0.15)               # RMS ~0.106
+        dip = tone(1.0, freq=200.0, amp=0.02)    # RMS ~0.014
+        audio = np.concatenate([loud, dip, loud])
+        low = segment_audio(audio, threshold=0.01)
+        high = segment_audio(audio, threshold=0.05)
+        self.assertEqual(len(low), 1)
+        self.assertEqual(len(high), 2)
+
+    def test_quiet_continuous_speech_not_judged_silence(self):
+        audio = tone(3.0, amp=0.01)              # RMS ~0.0071
+        segs = segment_audio(audio, threshold=0.02)
+        self.assertEqual(len(segs), 1)

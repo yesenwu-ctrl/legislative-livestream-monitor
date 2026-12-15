@@ -1,18 +1,35 @@
 """Voice-activity segmentation.
 
 Default: energy VAD (numpy only) with an adaptive threshold: the
-configured threshold is a cap, and the effective threshold drops
-toward the observed noise floor (floor 0.0025 RMS) so quiet speech
-(e.g. amplitude 0.01 sine, RMS 0.0071) is not lost. Force-split
-segments keep 1.5s of overlap so a sentence cut at max_seconds is
-not lost at the boundary; keyword matching additionally uses the
-previous segment as context. Segment end_sec always matches the
-samples actually returned (trailing silence trimmed).
+configured threshold is a cap, and the effective threshold tracks a
+rolling 20s window of frame RMS (p10 = noise floor, p90 = recent
+speech level):
+
+    adaptive = max(0.0025, p10 * 4)         # above the ambient floor
+    cap      = min(threshold, max(0.0025, p90 * 0.5))  # below speech
+    effective = min(cap, adaptive)
+
+v5 fix (2026-12-15): before, the noise floor was only learned from
+frames already judged non-speech. When the ambient floor itself is
+above the 0.0025 absolute floor (e.g. 115/12/09 committee room: no
+frame below 0.0025 for 5 minutes), every frame counted as speech,
+noise_floor stayed None forever, the effective threshold was pinned
+at 0.0025 and `--vad-threshold` had no effect — the whole meeting was
+force-split every 15s (13.5s step) mid-sentence. The rolling p10/p90
+estimate does not depend on ever seeing a silent frame.
+
+Force-split segments keep 1.5s of overlap so a sentence cut at
+max_seconds is not lost at the boundary; keyword matching additionally
+uses the previous segment as context. Segment end_sec always matches
+the samples actually returned (trailing silence trimmed). max_seconds
+default 25s and silence_hold 0.8s (was 15s / 0.6s) per
+EXCERPT-QUALITY-FEEDBACK-20261215.md.
 
 Silero VAD remains an optional batch segmenter for files only.
 """
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,12 +55,13 @@ class EnergySegmenter:
         self,
         sample_rate: int = SAMPLE_RATE,
         frame_seconds: float = 0.03,
-        threshold: float = 0.01,        # RMS cap; adapts down to noise floor
-        silence_hold: float = 0.6,
-        max_seconds: float = 15.0,
+        threshold: float = 0.02,        # RMS cap; adapts down/up per window
+        silence_hold: float = 0.8,
+        max_seconds: float = 25.0,
         min_seconds: float = 0.4,
         pre_roll: float = 0.3,
         overlap_seconds: float = 1.5,   # kept across force-splits
+        noise_window_seconds: float = 20.0,
     ):
         self.sample_rate = sample_rate
         self.frame = int(sample_rate * frame_seconds)
@@ -60,13 +78,30 @@ class EnergySegmenter:
         self._speech_start_frame: int | None = None
         self._pre_roll: list[np.ndarray] = []
         self._silence_frames = 0
-        self._noise_floor: float | None = None
+        self._rms_window: deque[float] = deque(
+            maxlen=max(1, int(noise_window_seconds / frame_seconds)))
+        self._effective = min(self.threshold, 0.0025)
+        self._recompute_every = 10          # frames (0.3s)
+        self._noise_floor: float | None = None   # last p10 (debug/tests)
+
+    def _recompute_threshold(self) -> None:
+        if not self._rms_window:
+            self._effective = min(self.threshold, 0.0025)
+            return
+        arr = np.fromiter(self._rms_window, dtype=np.float64,
+                          count=len(self._rms_window))
+        p10, p90 = np.percentile(arr, [10, 90])
+        self._noise_floor = float(p10)
+        adaptive = max(0.0025, p10 * 4.0)
+        # Never let the threshold climb above half the recent speech level
+        # (a quiet continuous speaker must not be judged "silence").
+        upper = self.threshold
+        if p90 > 0:
+            upper = min(upper, max(0.0025, float(p90) * 0.5))
+        self._effective = min(upper, adaptive)
 
     def _effective_threshold(self) -> float:
-        if self._noise_floor is None:
-            return min(self.threshold, 0.0025) if self.threshold > 0.0025 else self.threshold
-        adaptive = max(0.0025, self._noise_floor * 4.0)
-        return min(self.threshold, adaptive)
+        return self._effective
 
     def _emit(self, end_frame: int) -> Segment | None:
         if self._speech_start_frame is None or not self._speech:
@@ -93,11 +128,10 @@ class EnergySegmenter:
             frame = self._pending[: self.frame]
             self._pending = self._pending[self.frame:]
             rms = float(np.sqrt(np.mean(frame.astype(np.float64) ** 2))) if len(frame) else 0.0
-            is_speech = rms >= self._effective_threshold()
-            if not is_speech:
-                # Track noise floor from non-speech frames.
-                self._noise_floor = rms if self._noise_floor is None else (
-                    0.9 * self._noise_floor + 0.1 * rms)
+            self._rms_window.append(rms)
+            if self._frame_index % self._recompute_every == 0:
+                self._recompute_threshold()
+            is_speech = rms >= self._effective
 
             if self._speech_start_frame is None:
                 if is_speech:

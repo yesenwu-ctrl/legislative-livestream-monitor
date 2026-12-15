@@ -48,9 +48,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--vad", choices=["energy", "silero"], default="energy",
                    help="切段方式（silero 需另裝 silero-vad，僅適合檔案，"
                         "不可與 --url 併用）")
-    p.add_argument("--vad-threshold", type=float, default=0.01,
-                   help="能量 VAD 的 RMS 門檻上限（預設 0.01；實際門檻會"
-                        "依噪聲底自動下調，低音量可再調低）")
+    p.add_argument("--vad-threshold", type=float, default=0.02,
+                   help="能量 VAD 的 RMS 門檻上限（預設 0.02；有效門檻 ="
+                        " clamp(20 秒窗口 p10×4, 0.0025, 上限)，並受"
+                        " p90×0.5 夾住。音量偏高／吵雜的場次可調高，"
+                        "低音量可再調低）")
     p.add_argument("--no-asr", action="store_true",
                    help="只抓音訊+切段+存檔，不轉錄（測試用）")
     p.add_argument("--max-seconds", type=float, default=None,

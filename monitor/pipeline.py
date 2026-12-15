@@ -243,7 +243,7 @@ def run_pipeline(
     source_url: str | None = None,
     transcriber: Transcriber | None = None,
     vad: str = "energy",
-    vad_threshold: float = 0.01,
+    vad_threshold: float = 0.02,
     max_seconds: float | None = None,
     time_offset: float = 0.0,
     notifier: ConsoleNotifier | None = None,
