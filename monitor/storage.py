@@ -117,6 +117,20 @@ class Store:
         self.conn.commit()
         return int(cur.lastrowid)
 
+    def relabel_member(self, seg_ids: list[int], member: str) -> int:
+        """主席致謝「感謝X委員」時，回填前面未辨識/誤標主席的委員段與提醒。"""
+        if not seg_ids or not member:
+            return 0
+        q = ",".join("?" for _ in seg_ids)
+        cur = self.conn.execute(
+            f"UPDATE segments SET member = ? WHERE id IN ({q})",
+            (member, *seg_ids))
+        self.conn.execute(
+            f"UPDATE alerts SET member = ? WHERE segment_id IN ({q})",
+            (member, *seg_ids))
+        self.conn.commit()
+        return cur.rowcount
+
     def suspect_segments(self, session_id: int) -> list[tuple]:
         """疑似 ASR 幻聽（重複迴圈/黑名單句）的段落，供會後核對清單。"""
         return self.conn.execute(

@@ -52,10 +52,12 @@ _NAME_BAD_PARTS = ("各位", "委員", "第", "位", "主席", "報告", "發言
 # 期限
 _DEADLINE_PATTERNS = [
     r"[0-9０-９一二兩三四五六七八九十半幾數]{1,3}(?:週|星期|個月|月|日|天)之?內",
+    # 「給你一個禮拜的時間」「一週之內」→ 只取數量詞（不含「的時間」）
+    r"[0-9０-９一二兩三四五六七八九十半幾數個]{1,3}(?:禮拜|週|星期|個月)(?=之內|的時間|時間內|內)",
     r"(?:今年|本|明|該)?年底(?:前|以前)?",
     r"(?:本|下|這|該|次)?會期(?:內|結束前)?",
     r"(?:下|下次|下一次)(?:次)?會議(?:前|以前)?",
-    r"\d{1,2}月\d{1,2}日(?:前|以前)",
+    r"\d{1,2}月\d{1,2}日(?:[^，。；\s]{0,10})?前",
     r"(?:民國|中華民國)?(?:1[0-9]{2}|20[0-9]{2})年\d{1,2}月\d{1,2}日(?:前|以前)?",
     r"限期(?:提出|改善|回覆|說明)?",
     r"(?:本|下)週(?:前|以內)?",
@@ -68,7 +70,7 @@ _DEMAND_WORDS = ("凍結", "刪減", "主決議", "書面報告", "限期", "提
                  "檢討", "說明", "送交", "回覆", "研議", "核減", "減列",
                  "專案報告", "承諾")
 _STRONG_DEMAND = ("凍結", "刪減", "主決議", "書面報告", "限期", "專案報告",
-                  "承諾", "核減", "減列", "送交")
+                  "調查報告", "承諾", "核減", "減列", "送交")
 _FILLER = ("那個", "這個", "就是", "然後", "那我們", "那，", "這個部分來講的話",
            "據我們瞭解應該", "我想請教一下", "請教一下")
 _SENTENCE_SPLIT = re.compile(r"[，。；！？,;!?\n]+")
@@ -241,7 +243,7 @@ class SpeakerTracker:
         self.roster = roster
         self.raw_member = ""
         self.chair_intro = False   # 主席介紹在場委員/列席官員的段落中
-        self.chair_intro = False   # 主席介紹在場委員/列席官員的段落中
+        self.just_thanked: str | None = None  # 主席剛說「感謝X委員」→ 可回填未辨識段
 
     def update(self, text: str) -> str:
         """回傳「這一段的委員」；主席/議事段回空字串（修正 2:33:54 誤掛
@@ -288,6 +290,10 @@ class SpeakerTracker:
             rf"(?:的(?:質詢|發言|提醒|關心|指教|支持))?[。，,！!\s]*$",
             text)
         if thanks and thanks.group(1) not in _NAME_STOP:
+            nm = _clean_name(thanks.group(1))
+            if 2 <= len(nm) <= 4:
+                self.just_thanked = (self.roster.correct(nm)
+                                     if self.roster is not None else nm)
             self.member = ""
             return "主席"
         if (_CHAIR_ONLY_RE.search(text) or _CHAIR_SHORT_RE.match(text.strip())

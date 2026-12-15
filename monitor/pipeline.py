@@ -42,6 +42,7 @@ import numpy as np
 from .extract import (SpeakerTracker, extract_deadline,
                       extract_fields, extract_request, summarize)
 from .keywords import (AlertDeduper, KeywordSet, SourceTracker,
+                       apply_corrections,
                        match_with_context, normalize)
 from .notify import (Alert, ConsoleNotifier, FollowUp, format_timestamp,
                      youtube_timestamp_link)
@@ -262,6 +263,21 @@ def clean_hallucination(text: str) -> str:
     return collapse_repetition(text) if text else text
 
 
+def _correct_structure(sd: dict, corrections: dict) -> dict:
+    """把校正表套到結構化摘錄的文字上（LLM 可能照抄 ASR 錯字）。"""
+    if not sd or not corrections:
+        return sd
+    def fx(t):
+        return apply_corrections(t or "", corrections)
+    sd["points"] = [fx(p) for p in sd.get("points") or []]
+    for r in sd.get("responders") or []:
+        for k in ("name", "title", "note"):
+            if r.get(k):
+                r[k] = fx(r[k])
+        r["points"] = [fx(p) for p in r.get("points") or []]
+    return sd
+
+
 class Transcriber:
     """mlx-whisper wrapper. Refuses to run without OpenCC."""
 
@@ -379,6 +395,8 @@ def run_pipeline(
     elapsed = 0.0
     previous_text = ""
     recent: list[str] = []          # 近 3 段：抽要求/期限的上下文窗
+    recent_display: list[str] = []  # 近 3 段（顯示層：校正＋標點）給 LLM 上下文
+    unlabeled_ids: list[int] = []   # 尚未辨識委員的段（主席致謝時回填）
     clock0 = time.time()
     pending: dict | None = None
 
@@ -406,16 +424,19 @@ def run_pipeline(
         text = transcriber.transcribe(segment) if transcriber else ""
         match = (match_with_context(previous_text, text, keywords,
                                     tracker=tracker) if text else None)
-        # 顯示層：只為提醒段落加標點（LLM），原文（segments）維持原樣
-        display = text
+        # 顯示層：先套校正表（書發部→數發部、生根計畫→深耕計畫…），
+        # 提醒段落再加標點（LLM）；原文（segments）維持原樣
+        display = apply_corrections(text, keywords.corrections) if text else text
         if text and match and match.is_alert and punctuate:
             from .smoothing import punctuate as _punctuate
-            display = _punctuate(text)
+            display = _punctuate(display)
         if text:
             previous_text = text
         if text:
             recent.append(text)
             del recent[:-3]
+            recent_display.append(display)
+            del recent_display[:-3]
         if text:
             fields = extract_fields(text, speakers)
             # v11 fix: 摘要/要求/期限只取本段（≥20 字），短段才帶前一段；
@@ -428,7 +449,8 @@ def run_pipeline(
         else:
             fields = {"member": speakers.member, "request": "",
                       "deadline": "", "summary": ""}
-        if pending and text and is_official(text):
+        if (pending and text and is_official(text)
+                and (fields.get("member") or "") == pending.get("member", "")):
             from .extract import summarize as _sum
             ftxt = text
             if punctuate:
@@ -443,6 +465,19 @@ def run_pipeline(
             session_id, segment.start, segment.end, text, level,
             source=match.source if match else "unknown",
             member=fields["member"] or None, suspect=suspect)
+        m_now = fields.get("member") or ""
+        if m_now in ("委員（未辨識）", "主席", ""):
+            unlabeled_ids.append(segment_id)
+            if len(unlabeled_ids) > 40:
+                del unlabeled_ids[:-40]
+        else:
+            unlabeled_ids.clear()
+        thanked = getattr(speakers, "just_thanked", None)
+        if thanked:
+            speakers.just_thanked = None
+            if unlabeled_ids:
+                store.relabel_member(unlabeled_ids, thanked)
+                unlabeled_ids.clear()
         stats["segments"] += 1
         stamp = format_timestamp(segment.start)
         if text:
@@ -462,7 +497,10 @@ def run_pipeline(
                                        request=fields["request"] or None,
                                        deadline=fields["deadline"] or None,
                                        summary=fields.get("summary") or None)
-            structured_out = _structured(display, match.all_hits, structured)
+            context = " ".join(recent_display[-3:]) or display
+            structured_out = _structured(context, match.all_hits, structured)
+            if structured_out:
+                _correct_structure(structured_out, keywords.corrections)
             if structured_out and roster is not None:
                 from .alert_format import filter_responders
                 filter_responders(structured_out,
@@ -488,6 +526,7 @@ def run_pipeline(
                     reason=match.reason, official=official,
                     member=fields["member"]), "deadline":
                     segment.start + followup_seconds, "lines": [],
+                    "member": fields.get("member") or "",
                     "at": segment.start + followup_seconds}
             if latency_log:
                 now = time.time()

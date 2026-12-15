@@ -161,7 +161,51 @@ def punctuate(text, timeout=120):
     for _ in range(2):          # temperature=0；守衛失敗再試一次
         out = _ollama(_PUNCT_PROMPT + src[:8000], timeout=timeout,
                       options={"temperature": 0})
-        if out and _strip_punct(out) == _strip_punct(src):
+        if not out:
+            continue
+        if _strip_punct(out) == _strip_punct(src):
             # LLM 愛在數字旁加空白（「有 60 案」「凍結 5% 的」）→ 去掉 CJK/數字間空白
             return _CJK_SPACE.sub("", out)
+        # LLM 順手改/刪了字（實測常把重複字修掉）→ 只借它的標點位置、
+        # 字元一律用原文（護欄：產出逐字等於原文才算成功）
+        cand = _transfer_punct(src, out)
+        if cand and _strip_punct(cand) == _strip_punct(src):
+            return _CJK_SPACE.sub("", cand)
     return src if src[-1] in "。！？!?" else src + "。"
+
+
+_PUNCT_CHARS = set("，。、；：？！,.;:!?…")
+
+
+def _transfer_punct(src, out):
+    """用 out 的標點位置 + src 的字元重建（LLM 改字時仍可取用其斷句）。
+
+    標點先暫存，等到下一個字元與原文對上才補上——避免 LLM 跳字時
+    標點被塞進數字中間（「60案」→「6。0案」）。
+    """
+    res = []
+    pending = []
+    i = 0
+    n = len(src)
+    skipped = 0
+    for ch in out:
+        if ch in _PUNCT_CHARS:
+            pending.append(ch)
+            continue
+        if ch.isspace():
+            continue
+        while i < n and src[i].isspace():
+            i += 1
+        if i < n and ch == src[i]:
+            res.extend(pending)
+            pending = []
+            res.append(ch)
+            i += 1
+        else:
+            pending = []
+            skipped += 1
+            if skipped > 8:
+                return None
+    res.append(src[i:])
+    res.extend(pending)
+    return "".join(res)

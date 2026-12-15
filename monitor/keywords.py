@@ -48,6 +48,7 @@ CATEGORY_DIVISION = {
     "anti_fraud_platform": "平台經濟組",
     "ai_industry": "新興跨域組",
     "platform_economy": "平台經濟組",
+    "meeting_admin": "政策規劃組（管考）",
     "budget_strong": "政策規劃組（管考）",
     "budget_weak": "政策規劃組（管考）",
     "budget_kpi": "政策規劃組（管考）",

@@ -25,6 +25,7 @@ from monitor.pipeline import (Transcriber, _read_pcm, is_hotword_echo,
                               parse_text_line, run_pipeline, run_text_file)
 from monitor.segment import (SAMPLE_RATE, EnergySegmenter, Segment,
                              segment_audio)
+from monitor.extract import NameRoster
 from monitor.storage import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1033,3 +1034,84 @@ class HallucinationSpecTests(unittest.TestCase):
         self.assertIn("數位產業署", out)
         self.assertEqual(set(tr._mlx_whisper.kwargs),
                          {"path_or_hf_repo", "language"})
+
+
+class FeedbackFixTests(unittest.TestCase):
+    """2026-12-15 11/18 驗收回饋：校正表上顯示、句子期限、委員回填。"""
+
+    def test_corrections_applied_to_display_and_punctuate(self):
+        from monitor.keywords import apply_corrections
+        text = "書發部推動數位人才生根計劃"
+        out = apply_corrections(text, KW.corrections)
+        self.assertIn("數發部", out)
+        self.assertIn("深耕", out)
+
+    def test_thanks_relabels_unlabeled_segments(self):
+        class FakeTranscriber:
+            def __init__(self):
+                self.texts = [
+                    "有關數位產業署這筆預算凍結請說明",
+                    "感謝萬美齡委員",
+                ]
+                self.i = -1
+            def transcribe(self, segment):
+                self.i = min(self.i + 1, len(self.texts) - 1)
+                return self.texts[self.i]
+
+        roster = NameRoster(["萬美玲"], ["萬美玲"])
+        audio = np.concatenate([tone(2.0), silence(1.2), tone(2.0), silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    redirect_stdout(io.StringIO()):
+                run_pipeline(iter([audio]), keywords=KW, store=store,
+                             session_id=sid, transcriber=FakeTranscriber(),
+                             roster=roster, followup_seconds=0)
+            members = [r[0] for r in store.conn.execute(
+                "select member from segments where session_id=?", (sid,))]
+            store.close()
+        self.assertIn("萬美玲", members)
+
+    def test_followup_ignores_new_member_speech(self):
+        class FakeTranscriber:
+            def __init__(self):
+                self.texts = [
+                    "請萬美玲委員",
+                    "數位產業署這筆預算凍結請兩週內提出書面報告",
+                    "謝謝萬美玲委員",
+                    "請魯明哲委員",
+                    "我們很多的公共設施不管是建築物大概有一%的經費要做公共藝術",
+                ]
+                self.i = -1
+            def transcribe(self, segment):
+                self.i = min(self.i + 1, len(self.texts) - 1)
+                return self.texts[self.i]
+
+        class Cap:
+            def __init__(self):
+                self.alerts = []; self.follows = []
+            def notify(self, alert, alert_id=None):
+                self.alerts.append(alert)
+            def notify_followup(self, follow):
+                self.follows.append(follow)
+
+        roster = NameRoster(["萬美玲", "魯明哲"], ["萬美玲", "魯明哲"])
+        cap = Cap()
+        loop = np.concatenate([tone(2.0), silence(1.2)])
+        audio = np.concatenate([loop] * 5 + [silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    redirect_stdout(io.StringIO()):
+                run_pipeline(iter([audio]), keywords=KW, store=store,
+                             session_id=sid, transcriber=FakeTranscriber(),
+                             notifier=cap, roster=roster,
+                             followup_seconds=120)
+            store.close()
+        self.assertTrue(cap.alerts)
+        # 新委員（魯明哲）的「我們的…」不得被當成官員回應收進後續
+        for f in cap.follows:
+            for line in f.lines:
+                self.assertNotIn("公共藝術", line)

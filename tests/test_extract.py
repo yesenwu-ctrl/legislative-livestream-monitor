@@ -36,6 +36,13 @@ class DeadlineTests(unittest.TestCase):
         self.assertEqual(extract_deadline("請在三個月之內提出書面報告"), "三個月之內")
         self.assertEqual(extract_deadline("一個月之內回覆"), "一個月之內")
 
+    def test_deadline_weekday_and_clock(self):
+        self.assertEqual(
+            extract_deadline("委員提案請於12月21日下午5點前截止收件"),
+            "12月21日下午5點前")
+        self.assertEqual(
+            extract_deadline("我想給你一個禮拜的時間你去了解一下"), "一個禮拜")
+
     def test_no_deadline(self):
         self.assertEqual(extract_deadline("這個計畫的重點是什麼"), "")
         self.assertEqual(extract_deadline(""), "")
@@ -137,6 +144,12 @@ class SpeakerTrackerTests(unittest.TestCase):
         self.assertEqual(
             tracker.update("第六十案我們改為主決議第七十四案保留送協商"), "主席")
 
+    def test_thanks_records_name_for_retro_relabel(self):
+        roster = NameRoster(["萬美玲"], ["萬美玲"])
+        tracker = SpeakerTracker(roster)
+        self.assertEqual(tracker.update("感謝萬美齡委員"), "主席")
+        self.assertEqual(tracker.just_thanked, "萬美玲")
+
     def test_stopwords_not_names(self):
         tracker = SpeakerTracker()
         # 停用詞（各位/全體）不會被當成委員姓名；議事句一律歸「主席」
@@ -144,6 +157,17 @@ class SpeakerTrackerTests(unittest.TestCase):
                      "請各位委員參閱書面報告",
                      "現在我們請登記第一位委員"):
             self.assertEqual(tracker.update(text), "主席")
+
+
+class MeetingAdminTests(unittest.TestCase):
+    def test_deadline_announcement_is_yellow(self):
+        from monitor.keywords import load_keywords, match_text
+        from pathlib import Path
+        kw = load_keywords(Path(__file__).parent.parent / "keywords.yaml")
+        m = match_text("委員提案請於12月21日下午5點前截止收件", kw)
+        self.assertEqual(m.level, "yellow")
+        self.assertIn("截止收件", m.all_hits)
+        self.assertIn("政策規劃組（管考）", m.divisions)
 
 
 class TextFileFieldTests(unittest.TestCase):
