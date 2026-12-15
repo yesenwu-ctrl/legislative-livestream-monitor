@@ -1,10 +1,19 @@
-"""Structured alert excerpt (2026-12-15 format)."""
+"""Structured alert excerpt (2026-12-15 format).
+
+即時摘錄順序（2026-12-16 裁決）：Gemini Flash（Google AI Studio
+API key，環境變數 GEMINI_API_KEY，本機由 Keychain 注入，不寫死、
+不進 git）為首選，只送公開質詢原文；失敗退回本地 Ollama 9B；
+再失敗退回規則式摘錄並標 fallback。內部判斷不走雲端。
+"""
 from __future__ import annotations
 import json, os, urllib.request
 from .extract import excerpt
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/generate")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-mlx")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/"
+              "{model}:generateContent")
 PROMPT = (
     "你是立法院質詢紀錄摘要員。以下逐字稿含委員質詢與受質詢人回應（ASR原文，可能有同音誤字）。\n"
     "只輸出JSON：{\"points\":[\"質詢重點每點一句3-5點\"],"
@@ -14,6 +23,32 @@ PROMPT = (
     "委員要求、委員追問，無明確要求不硬湊；主要為首先答詢者，輔助為被點名接手者並註時間與原話；"
     "去贅詞，每點完整一句無斷尾。\n逐字稿：\n"
 )
+
+def gemini_structure(text, timeout=60):
+    """Gemini Flash structured excerpt. No key -> None (fall back)."""
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": PROMPT + text[:8000]}]}],
+        "generationConfig": {"temperature": 0.2,
+                             "responseMimeType": "application/json"},
+    }).encode()
+    req = urllib.request.Request(
+        GEMINI_URL.format(model=GEMINI_MODEL), data=payload,
+        headers={"Content-Type": "application/json",
+                 "x-goog-api-key": api_key})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw = data["candidates"][0]["content"]["parts"][0]["text"]
+        out = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(out.get("points"), list) or not out["points"]:
+        return None
+    out.setdefault("responders", [])
+    return out
 
 def llm_structure(text, timeout=180):
     payload = json.dumps({"model": OLLAMA_MODEL, "prompt": PROMPT + text[:8000],
@@ -96,13 +131,17 @@ def filter_responders(out, officials=None):
 
 
 def structure(text, keywords=None, timeout=180):
-    out = llm_structure(text, timeout=timeout)
-    if out:
-        cleaned = _clean_structure(out)
-        if cleaned["points"]:
-            cleaned["fallback"] = False
-            return cleaned
-    return {"points": [excerpt(text, keywords)], "responders": [], "fallback": True}
+    for source, fn in (("gemini", gemini_structure),
+                       ("ollama", llm_structure)):
+        out = fn(text, timeout=timeout)
+        if out:
+            cleaned = _clean_structure(out)
+            if cleaned["points"]:
+                cleaned["fallback"] = False
+                cleaned["source"] = source
+                return cleaned
+    return {"points": [excerpt(text, keywords)], "responders": [],
+            "fallback": True, "source": "rule"}
 
 def render_text(s):
     lines = ["【質詢重點】"] + ["- " + p for p in s.get("points", [])]

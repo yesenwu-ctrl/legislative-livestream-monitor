@@ -75,10 +75,10 @@ class KeywordTierTests(unittest.TestCase):
         self.assertFalse(m.is_alert)
         self.assertEqual(m.divisions, [])
 
-    def test_ministry_is_green_summary_only(self):
-        # v2 decision: 數位發展部/數發部 tier3 unless 數產署 named.
-        self.assertEqual(match_text("請數位發展部說明整體政策", KW).level, "green")
-        self.assertEqual(match_text("數發部今天質詢預算凍結", KW).level, "green")
+    def test_ministry_is_immediate_alert(self):
+        # 2026-12-16 裁決：數位發展部/數發部即時通報，人為判斷跟進。
+        self.assertEqual(match_text("請數位發展部說明整體政策", KW).level, "yellow")
+        self.assertEqual(match_text("數發部今天質詢預算凍結", KW).level, "red")
         self.assertEqual(
             match_text("數位發展部請數產署配合，預算凍結", KW).level, "red")
 
@@ -115,6 +115,20 @@ class NormalisationTests(unittest.TestCase):
 
     def test_normalize(self):
         self.assertEqual(normalize("ＡＩ 產品"), "ai產品")
+
+    def test_s2t_pairs_aligned_regression(self):
+        # _S2T_PAIRS 曾因「電子商務」多 3 字整表位移：
+        # 繁體被改寫（國→际、會→联）、排除清單永遠不命中。
+        self.assertEqual(normalize("國家運輸安全調查委員會決議"),
+                         "國家運輸安全調查委員會決議")
+        self.assertEqual(normalize("国际会议决议"), "國際會議決議")
+        self.assertEqual(normalize("电子商务"), "電子商務")
+
+    def test_other_agency_procedural_not_alert(self):
+        m = match_text(
+            "報告事項2、處理115年度中央政府總預算關於"
+            "國家運輸安全調查委員會預算凍結案", KW)
+        self.assertFalse(m.is_alert)
 
 
 class NegationTests(unittest.TestCase):

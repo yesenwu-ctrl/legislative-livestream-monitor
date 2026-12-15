@@ -6,9 +6,12 @@ Tier rules (v2, after 2026-12-14 cross-model review):
 - yellow : tier1 direct naming, a tier2 core topic, or weak budget/KPI
            words (執行率/KPI/驗收) in an agency/topic context.
            Weak words never make red (avoid red flooding).
-- green  : tier3 only (incl. 數位發展部/數發部), or budget words with
-           no agency context -> summary only, no immediate alert,
-           no division assignment
+- green  : tier3 only (excl. 數位發展部/數發部, see below), or budget
+           words with no agency context -> summary only, no immediate
+           alert, no division assignment
+- 2026-12-16 裁決：數位發展部/數發部也要即時通報（單獨 yellow、
+  加強詞 red），通報後由人為判斷是否跟進，系統不先過濾；
+  其他 tier3（資通安全署等）維持綠色摘要。
 - none   : no hits
 
 Matching is normalised (NFKC, lower-case, whitespace removed) and a
@@ -95,7 +98,7 @@ _QUESTIONING_STRONG_RES = [
 # negation words and common meeting terms. Pairs are (simp, trad).
 _S2T_PAIRS = (
     "数數产產业業预預冻凍结結请請书書报報发發资資讯訊网網络絡诈詐骗騙询詢"
-    "广廣评評测測统統软軟体體权權电電子商務务務签簽动動内內游遊戏戲级級"
+    "广廣评評测測统統软軟体體权權电電务務签簽动動内內游遊戏戲级級"
     "执執验驗计計划畫规規调調适適创創条條训訓国國际際舆輿会會联聯练練"
     "凭憑证證夹夾缆纜韧韌删刪减減决決议議无無关關并並没沒针針对對"
     "门門问問题題说說话話时時后後还還这這个個为為与與于於进進过過"
@@ -487,10 +490,12 @@ def match_text(text: str, kw: KeywordSet, *,
     if _re.search(r"(凍結|刪減|減列|核減)\s*[0-9０-９]+\s*[%％]", norm):
         if "凍結%" not in strong:
             strong.append("凍結/刪減%")
-    if strong and (tier1 or topics):
+    # 2026-12-16 裁決：數位發展部/數發部即時通報，人為判斷跟進。
+    ministry = [w for w in tier3 if w in ("數位發展部", "數發部")]
+    if strong and (tier1 or topics or ministry):
         level = "red"
-    elif tier1 or topics or (strong and not tier3
-            and not any(x in norm for x in ("運輸安全調查委員會", "運安會",
+    elif tier1 or topics or ministry or (strong and not tier3
+            and not any(normalize(x) in norm for x in ("運輸安全調查委員會", "運安會",
                         "報告事項", "宣讀", "處理115年度", "處理114年度"))):
         # strong 單獨出現（主決議/書面報告/凍結%）也通報：
         # 預算審查脈絡下這類要求本身就是署業務，漏報代價高於誤報；
@@ -504,7 +509,7 @@ def match_text(text: str, kw: KeywordSet, *,
     negated = False
     if level in ("red", "yellow"):
         negated = _negated_near_hit(
-            norm, tier1 + topics + strong + weak
+            norm, tier1 + topics + ministry + strong + weak
             + [variant for _, variant in fuzzy],
             kw.negations or DEFAULT_NEGATIONS)
         if negated:

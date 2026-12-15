@@ -1,3 +1,6 @@
+import io
+import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -61,6 +64,55 @@ class AlertFormatTests(unittest.TestCase):
         out = alert_format.filter_responders(s, ["林宜敬", "蔡福隆"])
         self.assertEqual([r["name"] for r in out["responders"]], ["林宜敬"])
 
+
+    def test_gemini_first_when_key_present(self):
+        body = {"candidates": [{"content": {"parts": [
+            {"text": json.dumps({"points": ["重點1"], "responders": []})}]}}]}
+        captured = {}
+
+        class FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            captured["url"] = req.full_url
+            captured["key"] = req.headers.get("X-goog-api-key")
+            return FakeResp(json.dumps(body).encode())
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
+                patch.object(alert_format.urllib.request, "urlopen",
+                             side_effect=fake_urlopen), \
+                patch.object(alert_format, "llm_structure",
+                             side_effect=AssertionError("ollama called")):
+            out = alert_format.structure("逐字稿原文")
+        self.assertEqual(out["source"], "gemini")
+        self.assertEqual(out["points"], ["重點1"])
+        self.assertIn("gemini-flash-latest", captured["url"])
+        self.assertEqual(captured["key"], "test-key")
+
+    def test_gemini_failure_falls_back_to_ollama(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
+                patch.object(alert_format.urllib.request, "urlopen",
+                             side_effect=OSError("down")), \
+                patch.object(alert_format, "llm_structure",
+                             return_value={"points": ["本地重點"],
+                                           "responders": []}):
+            out = alert_format.structure("逐字稿原文")
+        self.assertEqual(out["source"], "ollama")
+        self.assertFalse(out["fallback"])
+
+    def test_no_gemini_key_skips_cloud(self):
+        env = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(alert_format.urllib.request, "urlopen",
+                             side_effect=AssertionError("network called")), \
+                patch.object(alert_format, "llm_structure", return_value=None):
+            out = alert_format.structure("91APP公告480萬消費者受影響", ["91APP"])
+        self.assertTrue(out["fallback"])
+        self.assertEqual(out["source"], "rule")
 
 if __name__ == "__main__":
     unittest.main()
