@@ -27,6 +27,40 @@ class SmoothingTests(unittest.TestCase):
         self.assertEqual(out, "數位發展部回應")
         self.assertEqual(fixes, ["書發部→數位發展部"])
 
+    def test_punctuate_accepts_same_chars(self):
+        with patch.object(smoothing, "_ollama",
+                          return_value="好，感謝趙偉。那本席這邊有60案。"):
+            out = smoothing.punctuate("好感謝趙偉 那本席這邊有60案")
+        self.assertEqual(out, "好，感謝趙偉。那本席這邊有60案。")
+
+    def test_punctuate_rejects_changed_chars(self):
+        with patch.object(smoothing, "_ollama",
+                          return_value="好，感謝趙偉。那本席這邊有62案。"):
+            out = smoothing.punctuate("好感謝趙偉那本席這邊有60案")
+        self.assertIn("60案", out)
+        self.assertNotIn("62案", out)
+        self.assertTrue(out.endswith("。"))
+
+    def test_punctuate_strips_cjk_spaces(self):
+        with patch.object(smoothing, "_ollama",
+                          return_value="有 60 案跟 62 案，凍結 5% 的部分。"):
+            out = smoothing.punctuate("有60案跟62案凍結5%的部分")
+        self.assertEqual(out, "有60案跟62案，凍結5%的部分。")
+
+    def test_summarize_prefers_punctuated_sentence(self):
+        from monitor.extract import summarize
+        text = ("好，感謝召委，那本席這邊有60案跟62案。"
+                "最重要是凍結5%的部分，請兩週內提出書面報告。")
+        out = summarize(text, ["凍結"])
+        self.assertIn("凍結5%", out)
+        self.assertNotIn("；", out)
+        self.assertTrue(out.endswith("。"))
+
+    def test_punctuate_llm_down(self):
+        with patch.object(smoothing, "_ollama", return_value=""):
+            out = smoothing.punctuate("好感謝趙偉那本席這邊有60案")
+        self.assertEqual(out, "好感謝趙偉那本席這邊有60案。")
+
     def test_loop_fallback(self):
         with patch.object(smoothing,"smooth",return_value="999萬"):
             r=smoothing.verify_and_smooth("480萬消費者")

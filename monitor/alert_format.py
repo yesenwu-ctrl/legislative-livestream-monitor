@@ -72,6 +72,29 @@ def _clean_structure(out):
     return {"points": points, "responders": responders}
 
 
+def filter_responders(out, officials=None):
+    """受質詢人只能是官員名冊內的人。
+
+    模型實測會把委員、主席甚至「趙偉 立法院院長」編成受質詢人
+    （115/12/09 W2：委員誤掛主要 responder）。規則：名字為空、
+    名字/職稱含「委員」、或名字不在 officials 名冊 → 丟掉。
+    """
+    if not out:
+        return out
+    pool = [o for o in (officials or []) if o]
+    keep = []
+    for r in out.get("responders") or []:
+        name = (r.get("name") or "").strip()
+        title = (r.get("title") or "").strip()
+        if not name or "委員" in name or "委員" in title:
+            continue
+        if pool and not any(name in o or o in name for o in pool):
+            continue
+        keep.append(r)
+    out["responders"] = keep
+    return out
+
+
 def structure(text, keywords=None, timeout=180):
     out = llm_structure(text, timeout=timeout)
     if out:

@@ -93,8 +93,11 @@ def _tw(text):
     cc = _opencc()
     return cc.convert(text or "") if cc else (text or "")
 
-def _ollama(prompt,timeout=180):
-    payload=json.dumps({"model":OLLAMA_MODEL,"prompt":prompt,"stream":False,"think":False}).encode()
+def _ollama(prompt,timeout=180,options=None):
+    body={"model":OLLAMA_MODEL,"prompt":prompt,"stream":False,"think":False}
+    if options:
+        body["options"]=options
+    payload=json.dumps(body).encode()
     req=urllib.request.Request(OLLAMA_URL,data=payload,headers={"Content-Type":"application/json"})
     try:
         with urllib.request.urlopen(req,timeout=timeout) as r:
@@ -130,3 +133,35 @@ def verify_and_smooth(text,roster=None,corrections=None,max_loops=2):
         if not diff:
             return {"text":smoothed,"fixes":fixes,"fact_diff":[],"loops":attempt,"fallback":False}
     return {"text":readable(text),"fixes":[],"fact_diff":diff,"loops":max_loops,"fallback":True}
+
+
+_PUNCT_PROMPT = (
+    "請只為下列立法院質詢逐字稿加上標點符號（，。、：？），"
+    "不要改動、增加或刪除任何字詞，不要翻譯、不要摘要。"
+    "直接輸出加了標點的文本，不要任何說明：\n")
+_PUNCT_STRIP = re.compile(r"[\s，。、；：？！,.;:!?「」『』（）()\[\]…\-—]")
+_CJK_SPACE = re.compile(r"(?<=[\u4e00-\u9fff0-9%％])\s+(?=[\u4e00-\u9fff0-9%％])")
+
+
+def _strip_punct(text):
+    return _PUNCT_STRIP.sub("", text or "")
+
+
+def punctuate(text, timeout=120):
+    """只加標點的 LLM 後處理（顯示層用，不動原文證據）。
+
+    Whisper 無 initial_prompt 時中文幾乎不吐標點；initial_prompt 雖能逼出
+    標點，但實測在朗讀名單/清單段落會整段幻聽（重複「數位產業署蔡芙蓉署長」
+    或混外語），因此改走本機 LLM 只加標點。
+    護欄：去掉標點與空白後必須與原文完全相同，否則退回「原樣＋句尾句號」。
+    """
+    src = (text or "").strip()
+    if not src:
+        return ""
+    for _ in range(2):          # temperature=0；守衛失敗再試一次
+        out = _ollama(_PUNCT_PROMPT + src[:8000], timeout=timeout,
+                      options={"temperature": 0})
+        if out and _strip_punct(out) == _strip_punct(src):
+            # LLM 愛在數字旁加空白（「有 60 案」「凍結 5% 的」）→ 去掉 CJK/數字間空白
+            return _CJK_SPACE.sub("", out)
+    return src if src[-1] in "。！？!?" else src + "。"

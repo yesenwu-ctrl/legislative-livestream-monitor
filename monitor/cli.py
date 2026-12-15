@@ -105,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
                       help="本月推播達此則數時提醒（免費額度 200）")
     line.add_argument("--line-endpoint", default=None,
                       help="覆寫 push endpoint（測試用 mock server）")
+    p.add_argument("--punctuate", action="store_true",
+                   help="提醒段落顯示前用 LLM 只加標點（約 1–3 秒/則；"
+                        "改字就退回原文+句號。原文 DB 不變）")
+    p.add_argument("--no-structured", dest="structured", action="store_false",
+                   help="關閉【質詢重點】【受質詢人回應】的 LLM 結構化摘錄"
+                        "（預設開啟；Ollama 失敗自動退回規則摘錄）")
     line.add_argument("--line-meeting", default="",
                       help="卡片標題的會議名稱（例如 交通委員會 115/11/18）")
     # v4: --hotwords-prompt removed. Per-segment hotword
@@ -227,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
                 latency_log=args.latency_log,
                 official=args.official,
                 followup_seconds=args.followup_seconds,
+                structured=args.structured,
+                punctuate=args.punctuate,
             )
     except KeyboardInterrupt:
         print("\n已停止。")

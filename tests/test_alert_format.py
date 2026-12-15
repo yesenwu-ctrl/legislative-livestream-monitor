@@ -52,5 +52,15 @@ class AlertFormatTests(unittest.TestCase):
         self.assertEqual(out["responders"][0]["title"], "部長")
 
 
+    def test_filter_responders_keeps_only_officials(self):
+        s = {"points": ["p"], "responders": [
+            {"role": "主要", "name": "趙偉", "title": "立法院院長", "points": ["x"]},
+            {"role": "主要", "name": "邱駿吉", "title": "委員", "points": ["y"]},
+            {"role": "主要", "name": "林宜敬", "title": "部長", "points": ["z"]},
+        ]}
+        out = alert_format.filter_responders(s, ["林宜敬", "蔡福隆"])
+        self.assertEqual([r["name"] for r in out["responders"]], ["林宜敬"])
+
+
 if __name__ == "__main__":
     unittest.main()

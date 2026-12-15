@@ -70,7 +70,8 @@ class GChatTests(unittest.TestCase):
         req = self.mock.requests[0]
         self.assertEqual(req["text"], "測試訊息")
         self.assertEqual(req["thread"]["threadKey"], "許智傑:電子商務")
-        self.assertIn("messageReplyOption", req)
+        # 真 webhook 實測：messageReplyOption 會 400，不可帶
+        self.assertNotIn("messageReplyOption", req)
 
     def test_dry_run_no_http(self):
         client = GChatClient(self.mock.url, dry_run=True)
@@ -135,6 +136,23 @@ class Stage1LineTests(unittest.TestCase):
         notifier.notify(_alert("yellow"))
         self.assertEqual(len(pushed), 1)      # 不分級、不 buffer
         self.assertEqual(pushed[0][1][0]["type"], "flex")
+
+
+class GChatStructuredTests(unittest.TestCase):
+    def test_build_stage1_text_renders_structured(self):
+        from monitor.gchat import build_stage1_text
+        a = Alert(level="yellow", start_sec=10, text="t", keywords=["AI"],
+                  divisions=[],
+                  structured={"points": ["質詢重點一"],
+                              "responders": [{"role": "主要",
+                                              "name": "林宜敬",
+                                              "title": "部長", "note": "",
+                                              "points": ["回應一"]}],
+                              "fallback": False})
+        txt = build_stage1_text(a, "會議")
+        self.assertIn("【質詢重點】", txt)
+        self.assertIn("質詢重點一", txt)
+        self.assertIn("回應一", txt)
 
 
 class WebhookUrlCleanTests(unittest.TestCase):

@@ -32,6 +32,10 @@ class DeadlineTests(unittest.TestCase):
         for text, expected in cases.items():
             self.assertIn(expected, extract_deadline(text), text)
 
+    def test_deadline_with_zhi(self):
+        self.assertEqual(extract_deadline("請在三個月之內提出書面報告"), "三個月之內")
+        self.assertEqual(extract_deadline("一個月之內回覆"), "一個月之內")
+
     def test_no_deadline(self):
         self.assertEqual(extract_deadline("這個計畫的重點是什麼"), "")
         self.assertEqual(extract_deadline(""), "")
@@ -120,6 +124,18 @@ class SpeakerTrackerTests(unittest.TestCase):
         self.assertEqual(tracker.update("謝謝洪孟楷委員"), "主席")
         # 致謝後委員已清空；「請署長說明」屬議事句
         self.assertEqual(tracker.update("請署長說明"), "主席")
+
+    def test_main_resolution_not_labeled_chair(self):
+        roster = NameRoster(["洪孟楷"], ["洪孟楷"])
+        tracker = SpeakerTracker(roster)
+        self.assertEqual(tracker.update("請洪孟楷委員"), "主席")
+        # 「改主決議」含「決議」二字，不得把委員發言誤判成主席議事段
+        self.assertEqual(
+            tracker.update("好 感謝召委 那本席這邊有60案跟62案 我已經簽署了改主決議那62案"),
+            "洪孟楷")
+        # 主席宣讀決議仍是主席
+        self.assertEqual(
+            tracker.update("第六十案我們改為主決議第七十四案保留送協商"), "主席")
 
     def test_stopwords_not_names(self):
         tracker = SpeakerTracker()

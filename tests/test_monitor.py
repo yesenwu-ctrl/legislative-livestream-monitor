@@ -691,7 +691,8 @@ class PipelineFollowupRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(Path(tmp) / "t.db")
             sid = store.start_session("x")
-            with redirect_stdout(io.StringIO()):
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    redirect_stdout(io.StringIO()):
                 stats = run_pipeline(iter([audio]), keywords=KW,
                                      store=store, session_id=sid,
                                      transcriber=FakeTranscriber(),
@@ -712,7 +713,8 @@ class PipelineFollowupRegressionTests(unittest.TestCase):
             store = Store(Path(tmp) / "t.db")
             sid = store.start_session("x")
             buf = io.StringIO()
-            with redirect_stdout(buf):
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    redirect_stdout(buf):
                 run_pipeline(iter([audio]), keywords=KW, store=store,
                              session_id=sid,
                              transcriber=FakeTranscriber(),
@@ -748,3 +750,94 @@ class AdaptiveThresholdTests(unittest.TestCase):
         audio = tone(3.0, amp=0.01)              # RMS ~0.0071
         segs = segment_audio(audio, threshold=0.02)
         self.assertEqual(len(segs), 1)
+
+
+class StructuredWiringTests(unittest.TestCase):
+    """Phase 2: --structured 接線 + 摘要只取本段。"""
+
+    def test_pipeline_attaches_structured_and_current_segment_summary(self):
+        class FakeTranscriber:
+            def __init__(self):
+                self.texts = [
+                    "前一段講了很多不相關的事情大約二十個字以上到底在說什麼呢",
+                    "數位產業署這筆預算凍結，請兩週內提出書面報告",
+                ]
+                self.i = -1
+
+            def transcribe(self, segment):
+                self.i = min(self.i + 1, len(self.texts) - 1)
+                return self.texts[self.i]
+
+        recorded = []
+
+        class Cap:
+            def notify(self, alert, alert_id=None):
+                recorded.append(alert)
+
+            def notify_followup(self, follow):
+                pass
+
+        fake = {"points": ["質詢重點一"], "responders": [], "fallback": False}
+        audio = np.concatenate([tone(2.0), silence(1.2), tone(2.0),
+                                silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "1"}), \
+                    mock.patch("monitor.alert_format.llm_structure",
+                               return_value=fake) as llm:
+                with redirect_stdout(io.StringIO()):
+                    run_pipeline(iter([audio]), keywords=KW, store=store,
+                                 session_id=sid,
+                                 transcriber=FakeTranscriber(),
+                                 notifier=Cap(), followup_seconds=0,
+                                 structured=True)
+            store.close()
+        self.assertTrue(recorded)
+        allow = recorded[0]
+        self.assertIsNotNone(allow.structured)
+        self.assertEqual(allow.structured["points"], ["質詢重點一"])
+        self.assertTrue(llm.called)
+        # 摘要不得沿用前一段（舊版 recent 3 段）
+        self.assertNotIn("前一段", allow.summary)
+
+
+class PunctuateWiringTests(unittest.TestCase):
+    def test_punctuate_display_keeps_raw_segment(self):
+        class FakeTranscriber:
+            def transcribe(self, segment):
+                return "數位產業署這筆預算凍結請兩週內提出書面報告"
+
+        recorded = []
+
+        class Cap:
+            def notify(self, alert, alert_id=None):
+                recorded.append(alert)
+
+            def notify_followup(self, follow):
+                pass
+
+        audio = np.concatenate([tone(2.0), silence(1.2), silence(1.5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "t.db")
+            sid = store.start_session("x")
+            with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "0"}), \
+                    mock.patch("monitor.smoothing.punctuate",
+                               return_value="數位產業署這筆預算凍結，請兩週內提出書面報告。"):
+                with redirect_stdout(io.StringIO()):
+                    run_pipeline(iter([audio]), keywords=KW, store=store,
+                                 session_id=sid,
+                                 transcriber=FakeTranscriber(),
+                                 notifier=Cap(), followup_seconds=0,
+                                 punctuate=True)
+            store.close()
+            db = Path(tmp) / "t.db"
+            con = sqlite3.connect(db)
+            raw_texts = [r[0] for r in con.execute(
+                "select text from segments where text != ''")]
+            con.close()
+        self.assertTrue(recorded)
+        self.assertIn("，", recorded[0].text)      # 顯示層已加標點
+        self.assertTrue(recorded[0].text.endswith("。"))
+        self.assertTrue(raw_texts)
+        self.assertNotIn("，", raw_texts[0])       # 原文（證據）不動

@@ -51,7 +51,7 @@ _NAME_BAD_PARTS = ("各位", "委員", "第", "位", "主席", "報告", "發言
 
 # 期限
 _DEADLINE_PATTERNS = [
-    r"[0-9０-９一二兩三四五六七八九十半幾數]{1,3}(?:週|星期|個月|月|日|天)內",
+    r"[0-9０-９一二兩三四五六七八九十半幾數]{1,3}(?:週|星期|個月|月|日|天)之?內",
     r"(?:今年|本|明|該)?年底(?:前|以前)?",
     r"(?:本|下|這|該|次)?會期(?:內|結束前)?",
     r"(?:下|下次|下一次)(?:次)?會議(?:前|以前)?",
@@ -307,7 +307,8 @@ class SpeakerTracker:
 
 
 _CHAIR_ONLY_RE = re.compile(
-    r"(宣讀|決議|會議結束|散會|報告及.(詢|巡).答完畢|"
+    r"(宣讀|(?<!主)決議|改為主決議|保留送協商|照案通過|遵照辦理|"
+    r"會議結束|散會|報告及.(詢|巡).答完畢|"
     r"討論事項|預算審查|請議事人員|列入紀錄|刊登報告|"
     r"登記.{0,2}諮詢|發言完畢|休息|繼續處理.*案|主席有請|"
     r"我們謝謝.{0,4}(部長|署長|主委|局長|處長|司長)|"
@@ -319,13 +320,30 @@ _CHAIR_SHORT_RE = re.compile(
     r".{0,6}議程.{0,10}|.{0,8}截止收件.{0,10}|"
     r"介紹.{0,10}|.{0,4}列席.{0,12})$")
 _SUMMARY_SPLIT = re.compile(r"[，。；！？,;!?\n\s]+")
+_SENT_SPLIT = re.compile(r"[。！？!?\n]+")
 
 
 def summarize(text: str, keywords: list[str] | None = None,
               limit: int = 80) -> str:
-    """1–2 句質詢重點摘錄：優先挑含關鍵詞或要求動詞的句子。"""
+    """1–2 句質詢重點摘錄：優先挑含關鍵詞或要求動詞的句子。
+
+    v11 fix: 已加標點的文字（LLM punctuate）先依句切，挑整句回傳；
+    無句號的 ASR 原文才退回舊的子句拼接。
+    """
     if not text:
         return ""
+    sentences = [s.strip() for s in _SENT_SPLIT.split(text) if s.strip()]
+    if len(sentences) > 1:
+        kws = [k for k in (keywords or []) if k]
+        def _score(s):
+            return (sum(2 for k in kws if k in s)
+                    + sum(1 for w in _DEMAND_WORDS if w in s))
+        best = max(enumerate(sentences), key=lambda p: (_score(p[1]), -p[0]))[1]
+        if len(best) > limit:
+            cut = best.rfind("，", 0, limit)
+            best = best[:cut] if cut > limit // 2 else best[:limit]
+            return best + "…"
+        return best.rstrip("，、；：") + "。"
     pieces = [p.strip() for p in _SUMMARY_SPLIT.split(text) if p.strip()]
     if not pieces:
         return ""

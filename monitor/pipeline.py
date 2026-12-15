@@ -62,11 +62,11 @@ def notify_alert(notifier, alert, alert_id: int | None = None) -> None:
         notifier.notify(alert)
 
 
-def _structured(window: str, hits) -> dict | None:
+def _structured(window: str, hits, enabled: bool = True) -> dict | None:
     """即時線定版卡片：Ollama 結構化摘錄，失敗退規則式（標 fallback）。
-    MONITOR_STRUCTURED=0 可關閉（測試/無 Ollama 環境）。"""
+    MONITOR_STRUCTURED=0 或 enabled=False 可關閉（測試/無 Ollama 環境）。"""
     import os
-    if os.environ.get("MONITOR_STRUCTURED") == "0":
+    if not enabled or os.environ.get("MONITOR_STRUCTURED") == "0":
         return None
     try:
         from .alert_format import structure
@@ -259,7 +259,7 @@ def run_pipeline(
     source_url: str | None = None,
     transcriber: Transcriber | None = None,
     vad: str = "energy",
-    vad_threshold: float = 0.01,
+    vad_threshold: float = 0.02,
     max_seconds: float | None = None,
     time_offset: float = 0.0,
     notifier: ConsoleNotifier | None = None,
@@ -267,6 +267,8 @@ def run_pipeline(
     latency_log: str | None = None,
     official: str = "",
     followup_seconds: float = 120.0,
+    structured: bool = True,
+    punctuate: bool = False,
 ) -> dict[str, int]:
     notifier = notifier or ConsoleNotifier()
     deduper = AlertDeduper()
@@ -304,6 +306,11 @@ def run_pipeline(
         text = transcriber.transcribe(segment) if transcriber else ""
         match = (match_with_context(previous_text, text, keywords,
                                     tracker=tracker) if text else None)
+        # 顯示層：只為提醒段落加標點（LLM），原文（segments）維持原樣
+        display = text
+        if text and match and match.is_alert and punctuate:
+            from .smoothing import punctuate as _punctuate
+            display = _punctuate(text)
         if text:
             previous_text = text
         if text:
@@ -311,7 +318,9 @@ def run_pipeline(
             del recent[:-3]
         if text:
             fields = extract_fields(text, speakers)
-            window = " ".join(recent)
+            # v11 fix: 摘要/要求/期限只取本段（≥20 字），短段才帶前一段；
+            # 舊版固定近 3 段 → 摘要會沿用上一位委員的話。
+            window = display if len(display) >= 20 else " ".join(recent[-2:])
             fields["request"] = extract_request(window)
             fields["deadline"] = extract_deadline(window)
             fields["summary"] = summarize(window, match.all_hits
@@ -321,8 +330,11 @@ def run_pipeline(
                       "deadline": "", "summary": ""}
         if pending and text and is_official(text):
             from .extract import summarize as _sum
-            bullet = _sum(text, fields.get("summary") and None or None,
-                          limit=70)
+            ftxt = text
+            if punctuate:
+                from .smoothing import punctuate as _punctuate
+                ftxt = _punctuate(text)
+            bullet = _sum(ftxt, None, limit=70)
             if bullet:
                 pending["lines"].append(bullet)
         level = match.level if match else "none"
@@ -342,16 +354,21 @@ def run_pipeline(
                     if source_url else None)
             alert_id = store.add_alert(session_id, segment_id, match.level,
                                        segment.start, match.all_hits,
-                                       match.divisions, text, link,
+                                       match.divisions, display, link,
                                        source=match.source,
                                        reason=match.reason or None,
                                        member=fields["member"] or None,
                                        request=fields["request"] or None,
                                        deadline=fields["deadline"] or None,
                                        summary=fields.get("summary") or None)
+            structured_out = _structured(display, match.all_hits, structured)
+            if structured_out and roster is not None:
+                from .alert_format import filter_responders
+                filter_responders(structured_out,
+                                  getattr(roster, "officials", []))
             notify_alert(notifier,
                          Alert(level=match.level, start_sec=segment.start,
-                               text=text, keywords=match.all_hits,
+                               text=display, keywords=match.all_hits,
                                divisions=match.divisions, youtube_link=link,
                                source=match.source, reason=match.reason,
                                member=fields["member"],
@@ -359,12 +376,12 @@ def run_pipeline(
                                deadline=fields["deadline"],
                                official=official,
                                summary=fields.get("summary", ""),
-                               structured=_structured(window, match.all_hits)),
+                               structured=structured_out),
                          alert_id)
             stats["alerts"] += 1
             if followup_seconds > 0:
                 pending = {"alert": Alert(
-                    level=match.level, start_sec=segment.start, text=text,
+                    level=match.level, start_sec=segment.start, text=display,
                     keywords=match.all_hits, divisions=match.divisions,
                     youtube_link=link, source=match.source,
                     reason=match.reason, official=official,

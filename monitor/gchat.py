@@ -74,9 +74,9 @@ class GChatClient:
             return False
         payload: dict = {"text": text[:3900]}
         if thread_key:
+            # 實測（2026-12-15, 真 webhook）：incoming webhook 不接受
+            # messageReplyOption → HTTP 400 Unknown name；只帶 threadKey 可行。
             payload["thread"] = {"threadKey": thread_key}
-            payload["messageReplyOption"] = \
-                "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD"
         blob = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         if self.dry_run:
             print("[Google Chat dry-run] " + json.dumps(
@@ -114,6 +114,9 @@ def build_stage1_text(alert: Alert, meeting: str,
         lines.append(f"期限：{alert.deadline}")
     if include_internal and alert.divisions:
         lines.append(f"應分派（初步判斷）：{'、'.join(alert.divisions)}")
+    if alert.structured:
+        from .alert_format import render_text
+        lines.append(render_text(alert.structured))
     if include_internal and alert.summary:
         lines.append("摘要：")
         lines.extend(f"　{l}" for l in alert.summary.split("\n")[:4])
