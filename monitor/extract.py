@@ -67,6 +67,10 @@ _DEADLINE_RE = re.compile("|".join(_DEADLINE_PATTERNS))
 _DEMAND_WORDS = ("凍結", "刪減", "主決議", "書面報告", "限期", "提出", "要求",
                  "檢討", "說明", "送交", "回覆", "研議", "核減", "減列",
                  "專案報告", "承諾")
+_STRONG_DEMAND = ("凍結", "刪減", "主決議", "書面報告", "限期", "專案報告",
+                  "承諾", "核減", "減列", "送交")
+_FILLER = ("那個", "這個", "就是", "然後", "那我們", "那，", "這個部分來講的話",
+           "據我們瞭解應該", "我想請教一下", "請教一下")
 _SENTENCE_SPLIT = re.compile(r"[，。；！？,;!?\n]+")
 MAX_REQUEST = 60
 
@@ -354,16 +358,16 @@ _CONJ = ("但是", "不過", "所以", "因為", "如果", "另外", "然後", "
 
 
 def readable(text: str, max_len: int | None = None) -> str:
-    """把 ASR 的長句補上標點：句首連接詞前加「，」、結尾補「。」。"""
-    t = re.sub(r"\s+", " ", (text or "").strip())
-    if not t:
-        return ""
-    for word in _CONJ:
-        t = re.sub(rf"(?<=[^，。；！？\s])\s*({word})", r"，\1", t)
-    t = re.sub(r"，{2,}", "，", t)
+    """整理 ASR 文字供卡片顯示：去贅詞、壓空白、補句尾。
+    不再逐字注入逗號（舊版把「據我們瞭解應該這個就是」切碎）。"""
+    t = re.sub(r"\s+", "", (text or "").strip())
+    for f in ("這個部分來講的話", "據我們瞭解應該", "那我們", "這個", "那個", "就是"):
+        t = t.replace(f, "")
+    t = re.sub(r"，{2,}", "，", t).strip("，、")
     if max_len and len(t) > max_len:
-        t = t[:max_len] + "…"
-    if not t.endswith(("。", "！", "？", "…")):
+        cut = max(t.rfind("，", 0, max_len), t.rfind("。", 0, max_len))
+        t = (t[:cut] if cut > max_len * 0.5 else t[:max_len]) + "…"
+    elif t and not t.endswith(("。", "！", "？", "…")):
         t += "。"
     return t
 
@@ -375,19 +379,19 @@ def extract_deadline(text: str) -> str:
 
 
 def extract_request(text: str, limit: int = 60) -> str:
-    """抽出「委員要求」的短句（含要求動詞的子句，去掉贅詞）。
-
-    找不到要求動詞回空字串，由呼叫端顯示「無」。
-    """
+    """只抽真正的「要求」：強動詞（凍結/書面報告/限期…）或弱動詞+期限。
+    提問句（說明一下、有沒有…）不算要求，回空字串由卡片顯示「無」。"""
     if not text:
         return ""
     clauses = [c.strip(" ，。；！？、") for c in
                re.split(r"[，。；！？,;!?\n]", text) if c.strip()]
     picked = []
     for c in clauses:
-        if any(w in c for w in _DEMAND_WORDS):
-            c = re.sub(r"^(那|然後|所以|因為|就是|這個|那個|其實|我想|我們)+", "", c)
-            if c:
+        strong = any(w in c for w in _STRONG_DEMAND)
+        weak = any(w in c for w in _DEMAND_WORDS) and bool(extract_deadline(c))
+        if strong or weak:
+            c = re.sub(r"^(那|然後|所以|因為|就是|這個|那個|其實|我想|我們|請)+", "", c)
+            if c and len(c) <= limit:
                 picked.append(c)
         if len("；".join(picked)) >= limit:
             break
@@ -395,6 +399,33 @@ def extract_request(text: str, limit: int = 60) -> str:
         return ""
     out = "；".join(picked)
     return out[:limit] + ("…" if len(out) > limit else "") + "。"
+
+
+def excerpt(text: str, keywords: list[str] | None = None,
+            limit: int = 90) -> str:
+    """卡片引句：取含關鍵詞/數字的核心子句，去贅詞，不整段複製。"""
+    if not text:
+        return ""
+    # ASR 常無標點：先依話語標記切子句，避免整段複製
+    marked = re.sub(r"(目前|後來|因為|是不是請|謝謝委員|其實|另外|所以|但是|有沒有)",
+                    r"，\1", text)
+    clauses = [c.strip() for c in re.split(r"[，。；！？,;!?\n]", marked) if len(c.strip()) >= 6]
+    if not clauses:
+        return readable(text, limit)
+    kws = keywords or []
+    def score(c):
+        return (sum(3 for k in kws if k in c)
+                + (2 if re.search(r"\d", c) else 0)
+                + sum(1 for w in _STRONG_DEMAND if w in c))
+    ranked = sorted(clauses, key=lambda c: -score(c))
+    picked = []
+    for c in ranked:
+        if score(c) <= 0 and picked:
+            break
+        picked.append(readable(c).rstrip("。"))
+        if len("；".join(picked)) >= limit * 0.7 or len(picked) == 2:
+            break
+    return "；".join(picked)[:limit] + "。"
 
 
 def extract_fields(text: str, tracker: SpeakerTracker | None = None) -> dict:

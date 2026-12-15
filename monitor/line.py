@@ -114,8 +114,8 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
     「立法院提醒」；LINE 版只留公開事實（委員、議題、時間、引句、連結），
     不放「應分派」「摘要」等內部判斷（那些只進 Google Chat）。
     """
-    from .extract import readable
-    text = readable(alert.text.strip())
+    from .extract import excerpt
+    text = excerpt(alert.text.strip(), alert.keywords)
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + "…"
     hits = "、".join(alert.keywords) or "—"
