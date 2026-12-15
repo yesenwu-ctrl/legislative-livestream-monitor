@@ -349,27 +349,52 @@ def summarize(text: str, keywords: list[str] | None = None,
     return out + ("…" if len("；".join(picked)) > limit else "")
 
 
+_CONJ = ("但是", "不過", "所以", "因為", "如果", "另外", "然後", "而且",
+         "我們", "你們", "他們", "那", "這", "就是", "現在", "今天")
+
+
+def readable(text: str, max_len: int | None = None) -> str:
+    """把 ASR 的長句補上標點：句首連接詞前加「，」、結尾補「。」。"""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return ""
+    for word in _CONJ:
+        t = re.sub(rf"(?<=[^，。；！？\s])\s*({word})", r"，\1", t)
+    t = re.sub(r"，{2,}", "，", t)
+    if max_len and len(t) > max_len:
+        t = t[:max_len] + "…"
+    if not t.endswith(("。", "！", "？", "…")):
+        t += "。"
+    return t
+
+
 def extract_deadline(text: str) -> str:
     """回傳第一個命中的期限字串，沒有就空字串。"""
     match = _DEADLINE_RE.search(text or "")
     return match.group(0) if match else ""
 
 
-def extract_request(text: str) -> str:
-    """挑出含要求動詞的句子（最多 MAX_REQUEST 字）。"""
+def extract_request(text: str, limit: int = 60) -> str:
+    """抽出「委員要求」的短句（含要求動詞的子句，去掉贅詞）。
+
+    找不到要求動詞回空字串，由呼叫端顯示「無」。
+    """
     if not text:
         return ""
-    picked: list[str] = []
-    for piece in _SENTENCE_SPLIT.split(text):
-        piece = piece.strip()
-        if len(piece) < 2:
-            continue
-        if any(word in piece for word in _DEMAND_WORDS):
-            picked.append(piece)
+    clauses = [c.strip(" ，。；！？、") for c in
+               re.split(r"[，。；！？,;!?\n]", text) if c.strip()]
+    picked = []
+    for c in clauses:
+        if any(w in c for w in _DEMAND_WORDS):
+            c = re.sub(r"^(那|然後|所以|因為|就是|這個|那個|其實|我想|我們)+", "", c)
+            if c:
+                picked.append(c)
+        if len("；".join(picked)) >= limit:
+            break
     if not picked:
         return ""
-    joined = "；".join(picked)
-    return joined[:MAX_REQUEST] + ("…" if len(joined) > MAX_REQUEST else "")
+    out = "；".join(picked)
+    return out[:limit] + ("…" if len(out) > limit else "") + "。"
 
 
 def extract_fields(text: str, tracker: SpeakerTracker | None = None) -> dict:

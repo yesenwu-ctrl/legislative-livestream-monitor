@@ -144,5 +144,14 @@ class GChatNotifier:
         text = build_stage1_text(alert, self.meeting, include_internal=True)
         self.client.send(text, thread_key=thread_key)
 
+    def notify_followup(self, follow) -> None:
+        alert = follow.alert
+        topic = alert.keywords[0] if alert.keywords else ""
+        thread_key = f"{alert.member or '未辨識'}:{topic}"
+        text = (f"↳ 後續回應（{format_timestamp(follow.at_seconds)}）"
+                f"｜{alert.official or '被質詢人'}\n"
+                + "\n".join(f"・{l}" for l in follow.lines[:8]))
+        self.client.send(text, thread_key=thread_key)
+
     def flush(self) -> None:
         pass

@@ -278,9 +278,11 @@ class CardFieldTests(unittest.TestCase):
         card = build_card(alert(), meeting="交通委員會")
         texts = [x.get("text", "") for x in
                  card["contents"]["body"]["contents"] if x["type"] == "text"]
-        for label in ("分級", "時間", "委員", "議題", "要求", "期限", "應分派"):
+        for label in ("分級", "時間", "質詢委員", "被質詢人", "議題", "要求",
+                      "期限", "應分派"):
             self.assertTrue(any(t.startswith(label) for t in texts), label)
-        self.assertEqual(sum("待核對" in t for t in texts), 3)  # 委員/要求/期限
+        # 未提供被質詢人時顯示（待核對）；要求／期限無內容顯示「無」
+        self.assertEqual(sum("待核對" in t for t in texts), 1)
 
     def test_card_uses_member_request_deadline_when_present(self):
         item = alert()

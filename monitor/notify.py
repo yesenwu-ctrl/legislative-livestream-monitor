@@ -26,6 +26,7 @@ class Alert:
     reason: str = ""
     # LINE-SETUP.md §4-3 卡片欄位；ASR 無法可靠取得者留空 → 卡片標「待核對」
     summary: str = ""     # 1–2 句質詢重點摘錄
+    official: str = ""    # 被質詢人（部長/署長…）
     member: str = ""      # 委員
     request: str = ""     # 具體要求
     deadline: str = ""    # 期限
@@ -80,6 +81,12 @@ class ConsoleNotifier:
         if alert.youtube_link:
             print(f"  回到原時間點：{alert.youtube_link}")
 
+    def notify_followup(self, follow: FollowUp) -> None:
+        print(f"\n↳ 後續（{format_timestamp(follow.at_seconds)}）"
+              f"被質詢人回應：")
+        for line in follow.lines:
+            print(f"   - {line}")
+
 
 def _accepts_alert_id(notifier) -> bool:
     """True when the notifier's notify() takes an alert_id keyword."""
@@ -89,6 +96,14 @@ def _accepts_alert_id(notifier) -> bool:
         return False
     return "alert_id" in params or any(
         p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+class FollowUp:
+    """某則提醒的「被質詢人回應」後續訊息（1–2 分鐘內彙整）。"""
+    def __init__(self, alert, lines, at_seconds):
+        self.alert = alert
+        self.lines = lines
+        self.at_seconds = at_seconds
 
 
 class FanoutNotifier:
@@ -111,6 +126,16 @@ class FanoutNotifier:
             except Exception as exc:  # keep the stream alive
                 print(f"提醒發送失敗（{type(notifier).__name__}）："
                       f"{type(exc).__name__}: {exc}", file=sys.stderr)
+
+    def notify_followup(self, follow: FollowUp) -> None:
+        for notifier in self.notifiers:
+            fn = getattr(notifier, "notify_followup", None)
+            if callable(fn):
+                try:
+                    fn(follow)
+                except Exception as exc:
+                    print(f"後續訊息發送失敗（{type(notifier).__name__}）："
+                          f"{type(exc).__name__}: {exc}", file=sys.stderr)
 
     def flush(self) -> None:
         for notifier in self.notifiers:

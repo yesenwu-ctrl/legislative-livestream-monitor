@@ -55,9 +55,19 @@ def build_parser() -> argparse.ArgumentParser:
                    help="只抓音訊+切段+存檔，不轉錄（測試用）")
     p.add_argument("--max-seconds", type=float, default=None,
                    help="最多處理幾秒音訊（測試用）")
+    p.add_argument("--realtime", action="store_true",
+                   help="以 1x 速率讀取音訊（模擬直播；--file 模式用）")
+    p.add_argument("--start-seconds", type=float, default=0.0,
+                   help="從音檔第幾秒開始（--file 模式用，模擬續接）")
+    p.add_argument("--latency-log", default=None,
+                   help="把每則提醒的端到端延遲寫入 CSV（audio_sec,wall_ts,latency,level,member）")
     p.add_argument("--qa-pdf-dir", default=None,
                    help="為本場每則提醒產出逐字稿節錄 PDF（委員發言＋受質詢人"
                         "回應），寫入此資料夾（需 Chrome/Chromium）")
+    p.add_argument("--followup-seconds", type=float, default=120.0,
+                   help="提醒後多少秒內彙整「被質詢人回應」成後續訊息（0=關閉）")
+    p.add_argument("--official", default="",
+                   help="本場主要被質詢人（例：林宜敬 部長），顯示在提醒與摘要")
     p.add_argument("--committee", default="交通委員會",
                    help="本場會議的委員會名稱（校正委員姓名時優先比對，"
                         "預設 交通委員會）")
@@ -189,7 +199,9 @@ def main(argv: list[str] | None = None) -> int:
                                   store=store, session_id=session_id,
                                   source_url=args.source_url,
                                   time_offset=args.time_offset,
-                                  notifier=notifier, roster=roster)
+                                  notifier=notifier, roster=roster,
+                                  latency_log=args.latency_log,
+                                  official=args.official)
         else:
             transcriber = None
             if not args.no_asr:
@@ -197,7 +209,9 @@ def main(argv: list[str] | None = None) -> int:
                     model=args.model, language=args.language,
                     hotwords=keywords.hotwords)
             chunks = (pcm_chunks_from_url(args.url) if args.url
-                      else pcm_chunks_from_file(args.file))
+                      else pcm_chunks_from_file(args.file,
+                                                realtime=args.realtime,
+                                                start_seconds=args.start_seconds))
             stats = run_pipeline(
                 chunks, keywords=keywords, store=store,
                 session_id=session_id,
@@ -208,6 +222,9 @@ def main(argv: list[str] | None = None) -> int:
                 time_offset=args.time_offset,
                 notifier=notifier,
                 roster=roster,
+                latency_log=args.latency_log,
+                official=args.official,
+                followup_seconds=args.followup_seconds,
             )
     except KeyboardInterrupt:
         print("\n已停止。")

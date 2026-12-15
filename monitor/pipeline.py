@@ -33,6 +33,7 @@ import inspect
 import re
 import shutil
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -42,7 +43,8 @@ from .extract import (SpeakerTracker, extract_deadline,
                       extract_fields, extract_request, summarize)
 from .keywords import (AlertDeduper, KeywordSet, SourceTracker,
                        match_with_context, normalize)
-from .notify import Alert, ConsoleNotifier, format_timestamp, youtube_timestamp_link
+from .notify import (Alert, ConsoleNotifier, FollowUp, format_timestamp,
+                     youtube_timestamp_link)
 from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
 from .storage import Store
 
@@ -85,13 +87,17 @@ def _close_proc(proc: subprocess.Popen) -> None:
             stream.close()
 
 
-def pcm_chunks_from_file(path: str) -> Iterator[np.ndarray]:
+def pcm_chunks_from_file(path: str, realtime: bool = False,
+                         start_seconds: float = 0.0) -> Iterator[np.ndarray]:
     ffmpeg = _require("ffmpeg", "Install with: brew install ffmpeg")
-    proc = subprocess.Popen(
-        [ffmpeg, "-v", "error", "-i", path, "-ac", "1", "-ar",
-         str(SAMPLE_RATE), "-f", "f32le", "-"],
-        stdout=subprocess.PIPE,
-    )
+    args = [ffmpeg, "-v", "error"]
+    if start_seconds:
+        args += ["-ss", f"{start_seconds:.2f}"]
+    if realtime:
+        args += ["-re"]          # 1x 速率餵音訊（模擬直播）
+    args += ["-i", path, "-ac", "1", "-ar", str(SAMPLE_RATE),
+             "-f", "f32le", "-"]
+    proc = subprocess.Popen(args, stdout=subprocess.PIPE)
     try:
         yield from _read_pcm(proc, f"ffmpeg 讀取檔案 {path}")
     finally:
@@ -242,6 +248,9 @@ def run_pipeline(
     time_offset: float = 0.0,
     notifier: ConsoleNotifier | None = None,
     roster=None,
+    latency_log: str | None = None,
+    official: str = "",
+    followup_seconds: float = 120.0,
 ) -> dict[str, int]:
     notifier = notifier or ConsoleNotifier()
     deduper = AlertDeduper()
@@ -252,9 +261,30 @@ def run_pipeline(
     elapsed = 0.0
     previous_text = ""
     recent: list[str] = []          # 近 3 段：抽要求/期限的上下文窗
+    clock0 = time.time()
+    pending: dict | None = None
+
+    def flush_followup(now_sec: float) -> None:
+        nonlocal pending
+        if not pending or not pending["lines"]:
+            pending = None
+            return
+        follow = FollowUp(pending["alert"], pending["lines"][:6],
+                          pending["at"])
+        fn = getattr(notifier, "notify_followup", None)
+        if callable(fn):
+            fn(follow)
+        pending = None
+
+    def is_official(text: str) -> bool:
+        return bool(__import__("re").search(
+            r"跟委員報告|報告委員|謝謝委員|委員指教|本署|本部|我們會|"
+            r"我們已經|我們現在|我們的|我想|實際|大概|應該", text))
 
     def handle(segment: Segment) -> None:
         nonlocal previous_text
+        if pending and segment.start > pending["deadline"]:
+            flush_followup(segment.start)
         text = transcriber.transcribe(segment) if transcriber else ""
         match = (match_with_context(previous_text, text, keywords,
                                     tracker=tracker) if text else None)
@@ -273,6 +303,12 @@ def run_pipeline(
         else:
             fields = {"member": speakers.member, "request": "",
                       "deadline": "", "summary": ""}
+        if pending and text and is_official(text):
+            from .extract import summarize as _sum
+            bullet = _sum(text, fields.get("summary") and None or None,
+                          limit=70)
+            if bullet:
+                pending["lines"].append(bullet)
         level = match.level if match else "none"
         segment_id = store.add_segment(
             session_id, segment.start, segment.end, text, level,
@@ -305,9 +341,25 @@ def run_pipeline(
                                member=fields["member"],
                                request=fields["request"],
                                deadline=fields["deadline"],
+                               official=official,
                                summary=fields.get("summary", "")),
                          alert_id)
             stats["alerts"] += 1
+            if followup_seconds > 0:
+                pending = {"alert": Alert(
+                    level=match.level, start_sec=segment.start, text=text,
+                    keywords=match.all_hits, divisions=match.divisions,
+                    youtube_link=link, source=match.source,
+                    reason=match.reason, official=official,
+                    member=fields["member"]), "deadline":
+                    segment.start + followup_seconds, "lines": [],
+                    "at": segment.start + followup_seconds}
+            if latency_log:
+                now = time.time()
+                latency = now - clock0 - segment.start
+                with open(latency_log, "a", encoding="utf-8") as fh:
+                    fh.write(f"{now:.3f},{segment.start:.2f},{latency:.2f},"
+                             f"{match.level},{fields.get('member') or ''}\n")
 
     if vad == "silero":
         buffer = []
@@ -329,6 +381,7 @@ def run_pipeline(
         for segment in segmenter.flush():
             handle(segment)
 
+    flush_followup(10 ** 9)
     if stats["segments"] == 0:
         raise RuntimeError(
             "未切出任何語音段（0 segments）：來源可能無聲、音量過低或"
@@ -353,7 +406,8 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                   session_id: int, source_url: str | None = None,
                   time_offset: float = 0.0,
                   notifier: ConsoleNotifier | None = None,
-                  roster=None) -> dict[str, int]:
+                  roster=None, latency_log: str | None = None,
+                  official: str = "") -> dict[str, int]:
     """Feed pre-transcribed text through matching/storage/alerts.
 
     Format: one segment per line, optional explicit timestamp prefix
@@ -366,6 +420,25 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
     speakers = SpeakerTracker(roster)
     stats = {"segments": 0, "alerts": 0}
     auto_time = 0.0
+    clock0 = time.time()
+    pending: dict | None = None
+
+    def flush_followup(now_sec: float) -> None:
+        nonlocal pending
+        if not pending or not pending["lines"]:
+            pending = None
+            return
+        follow = FollowUp(pending["alert"], pending["lines"][:6],
+                          pending["at"])
+        fn = getattr(notifier, "notify_followup", None)
+        if callable(fn):
+            fn(follow)
+        pending = None
+
+    def is_official(text: str) -> bool:
+        return bool(__import__("re").search(
+            r"跟委員報告|報告委員|謝謝委員|委員指教|本署|本部|我們會|"
+            r"我們已經|我們現在|我們的|我想|實際|大概|應該", text))
     previous_text = ""
     recent: list[str] = []
     for raw in Path(path).read_text(encoding="utf-8").splitlines():
@@ -411,9 +484,16 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                member=fields["member"],
                                request=fields["request"],
                                deadline=fields["deadline"],
+                               official=official,
                                summary=fields.get("summary", "")),
                          alert_id)
             stats["alerts"] += 1
+            if latency_log:
+                now = time.time()
+                latency = now - clock0 - start
+                with open(latency_log, "a", encoding="utf-8") as fh:
+                    fh.write(f"{now:.3f},{start:.2f},{latency:.2f},"
+                             f"{match.level},{fields.get('member') or ''}\n")
     if stats["segments"] == 0:
         raise RuntimeError(f"文字檔沒有任何段落：{path}")
     return stats

@@ -114,7 +114,8 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
     「立法院提醒」；LINE 版只留公開事實（委員、議題、時間、引句、連結），
     不放「應分派」「摘要」等內部判斷（那些只進 Google Chat）。
     """
-    text = alert.text.strip()
+    from .extract import readable
+    text = readable(alert.text.strip())
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + "…"
     hits = "、".join(alert.keywords) or "—"
@@ -133,10 +134,11 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
                                                           alert.level)))
     body_contents += [
         _row("時間", format_timestamp(alert.start_sec)),
-        _row("委員", alert.member),
+        _row("質詢委員", alert.member or "（未辨識）"),
+        _row("被質詢人", alert.official or "（待核對）"),
         _row("議題", hits),
-        _row("要求", alert.request),
-        _row("期限", alert.deadline),
+        _row("要求", alert.request or "無"),
+        _row("期限", alert.deadline or "無"),
     ]
     if not stage1:
         body_contents += [
@@ -346,6 +348,22 @@ class LineNotifier:
     def _digest_due(self) -> bool:
         return (time.monotonic() - self._last_flush
                 >= self.config.digest_minutes * 60)
+
+    def notify_followup(self, follow) -> None:
+        """後續「被質詢人回應」訊息（文字，同一群組）。"""
+        if not self.config.enabled or not follow.lines:
+            return
+        from .notify import format_timestamp
+        alert = follow.alert
+        head = (f"↳ 後續回應｜{format_timestamp(follow.at_seconds)}｜"
+                f"{alert.member or '委員（未辨識）'} → "
+                f"{alert.official or '被質詢人'}")
+        body = "\n".join(f"・{l}" for l in follow.lines[:6])
+        msg = {"type": "text", "text": f"{head}\n{body}"[:4900]}
+        target = self.config.target_for(alert.level)
+        ok = self.client.push(target, [msg])
+        self._record(alert, None, target, "sent" if ok else "failed", 1,
+                     None if ok else self.client.last_error)
 
     def flush(self) -> bool:
         if not self._digest:

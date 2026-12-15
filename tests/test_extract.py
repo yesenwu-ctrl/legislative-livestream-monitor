@@ -52,7 +52,7 @@ class RequestTests(unittest.TestCase):
 
     def test_truncates(self):
         long_text = "要求" + "說明" * 60
-        self.assertLessEqual(len(extract_request(long_text)), 61)
+        self.assertLessEqual(len(extract_request(long_text)), 63)
 
 
 class RosterTests(unittest.TestCase):
