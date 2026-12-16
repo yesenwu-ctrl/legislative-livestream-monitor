@@ -57,6 +57,40 @@ PROMPT = (
     "去贅詞，每點完整一句無斷尾。\n逐字稿：\n"
 )
 
+def _log_llm(msg: str) -> None:
+    """LLM 來源／失敗原因記錄（stderr；不含金鑰）。"""
+    print(f"[LLM] {msg}", file=sys.stderr)
+
+
+def _http_reason(exc: "urllib.error.HTTPError") -> str:
+    """把 HTTPError 轉成單行可讀原因（狀態碼＋Google 錯誤訊息摘要）。"""
+    detail = ""
+    try:
+        raw = exc.read().decode("utf-8", "replace")
+        try:
+            obj = json.loads(raw)
+            err = obj.get("error") or {}
+            status = err.get("status") or ""
+            message = (err.get("message") or "").splitlines()[0]
+            detail = f"{status} {message}".strip()
+            # 抓 429 配額細節
+            for d in err.get("details") or []:
+                for v in d.get("violations") or []:
+                    qid = v.get("quotaId") or v.get("quotaMetric")
+                    qval = v.get("quotaValue")
+                    desc = v.get("description") or ""
+                    if qid:
+                        detail += f"（{qid} limit={qval} {desc[:80]}）"
+        except Exception:
+            detail = " ".join(raw.split())[:200]
+    except Exception:
+        pass
+    reason = f"HTTP {exc.code}"
+    if detail:
+        reason += f" {detail[:260]}"
+    return reason.replace("\n", " ")
+
+
 def gemini_structure(text, timeout=60):
     """Gemini Flash structured excerpt. No key -> None (fall back).
 
@@ -64,6 +98,7 @@ def gemini_structure(text, timeout=60):
     - gemini-flash-latest 預設會「思考」→ 單次 42–60 秒甚至 timeout；
       關掉思考（thinkingConfig.thinkingBudget=0）後 2.5–3 秒。
     - 偶發 503（high demand）→ 簡短重試一次；400/401/403（key 無效）不重試。
+    失敗原因一律寫 stderr（[LLM] Gemini 失敗：…），不再靜默退回。
     """
     global _warned_no_key
     api_key = load_gemini_api_key()
@@ -87,31 +122,42 @@ def gemini_structure(text, timeout=60):
         headers={"Content-Type": "application/json",
                  "x-goog-api-key": api_key})
     data = None
+    last_reason = ""
     for attempt in range(2):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as exc:
-            if exc.code in (400, 401, 403):
-                return None          # key/請求無效，不用重試
+            reason = _http_reason(exc)
+            if len(reason) > len(last_reason):
+                last_reason = reason
+            if exc.code in (400, 401, 403, 429):
+                _log_llm(f"Gemini 失敗（不重試）：{last_reason} → 退回 Ollama")
+                return None          # key/請求無效或配額用盡，不用重試
             if attempt == 0:
                 import time as _t
                 _t.sleep(0.8)
                 continue
-            return None
-        except Exception:
+            break
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+            if len(reason) > len(last_reason):
+                last_reason = reason
             if attempt == 0:
                 continue
-            return None
+            break
     if not data:
+        _log_llm(f"Gemini 失敗：{last_reason or '無回應'}（model={GEMINI_MODEL}）→ 退回 Ollama")
         return None
     try:
         raw = data["candidates"][0]["content"]["parts"][0]["text"]
         out = json.loads(raw)
-    except Exception:
+    except Exception as exc:
+        _log_llm(f"Gemini 回傳格式無效：{type(exc).__name__}: {str(exc)[:120]} → 退回 Ollama")
         return None
     if not isinstance(out.get("points"), list) or not out["points"]:
+        _log_llm("Gemini 回傳無 points → 退回 Ollama")
         return None
     out.setdefault("responders", [])
     return out
@@ -125,9 +171,11 @@ def llm_structure(text, timeout=180):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         out = json.loads(data.get("response") or "{}")
-    except Exception:
+    except Exception as exc:
+        _log_llm(f"Ollama 失敗：{type(exc).__name__}: {str(exc)[:160]}（model={OLLAMA_MODEL}）")
         return None
     if not isinstance(out.get("points"), list) or not out["points"]:
+        _log_llm("Ollama 回傳無 points")
         return None
     out.setdefault("responders", [])
     return out
@@ -205,7 +253,9 @@ def structure(text, keywords=None, timeout=180):
             if cleaned["points"]:
                 cleaned["fallback"] = False
                 cleaned["source"] = source
+                _log_llm(f"摘錄來源：{source}")
                 return cleaned
+    _log_llm("摘錄來源：rule（Gemini／Ollama 皆失敗，退回規則式）")
     return {"points": [excerpt(text, keywords)], "responders": [],
             "fallback": True, "source": "rule"}
 

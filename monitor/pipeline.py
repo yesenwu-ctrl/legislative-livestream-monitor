@@ -77,7 +77,7 @@ def _structured(window: str, hits, enabled: bool = True) -> dict | None:
         print(f"[警告] 定版卡片產生失敗，退規則式摘錄：{exc!r}", file=sys.stderr)
         from .extract import excerpt
         return {"points": [excerpt(window, list(hits or []))],
-                "responders": [], "fallback": True}
+                "responders": [], "fallback": True, "source": "rule"}
 
 
 def _require(tool: str, hint: str) -> str:
@@ -506,6 +506,11 @@ def run_pipeline(
                 from .alert_format import filter_responders
                 filter_responders(structured_out,
                                   getattr(roster, "officials", []))
+            if structured_out:
+                import sys as _sys
+                print(f"[LLM] 提醒 #{alert_id} [{stamp}] 摘錄來源："
+                      f"{structured_out.get('source', 'unknown')}",
+                      file=_sys.stderr)
             notify_alert(notifier,
                          Alert(level=match.level, start_sec=segment.start,
                                text=display, keywords=match.all_hits,

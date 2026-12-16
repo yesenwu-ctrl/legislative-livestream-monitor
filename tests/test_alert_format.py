@@ -135,6 +135,49 @@ class AlertFormatTests(unittest.TestCase):
                              return_value=FakeOut()):
             self.assertEqual(alert_format.load_gemini_api_key(), "kc-key-123")
 
+    def test_gemini_429_logs_reason_and_falls_back(self):
+        import urllib.error
+        from contextlib import redirect_stderr
+        from email.message import Message
+        body = json.dumps({"error": {
+            "code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "Quota exceeded\nsecond line",
+            "details": [{"violations": [{
+                "quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                "quotaValue": "20", "description": "per day limit"}]}]}}).encode()
+        err = urllib.error.HTTPError(
+            "https://example.test", 429, "Too Many Requests",
+            Message(), io.BytesIO(body))
+        buf = io.StringIO()
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
+                patch.object(alert_format.urllib.request, "urlopen",
+                             side_effect=err) as mocked, \
+                patch.object(alert_format, "llm_structure",
+                             return_value={"points": ["本地重點"],
+                                           "responders": []}), \
+                redirect_stderr(buf):
+            out = alert_format.structure("逐字稿原文")
+        self.assertEqual(out["source"], "ollama")
+        log = buf.getvalue()
+        self.assertIn("[LLM] 摘錄來源：ollama", log)
+        self.assertIn("HTTP 429", log)
+        self.assertIn("RESOURCE_EXHAUSTED", log)
+        self.assertIn("Quota exceeded", log)
+        self.assertNotIn("\nsecond line", log)
+        self.assertEqual(mocked.call_count, 1)
+
+    def test_structure_logs_gemini_source(self):
+        from contextlib import redirect_stderr
+        buf = io.StringIO()
+        with patch.object(alert_format, "gemini_structure",
+                          return_value={"points": ["重點1"], "responders": []}), \
+                patch.object(alert_format, "llm_structure",
+                             side_effect=AssertionError("ollama called")), \
+                redirect_stderr(buf):
+            out = alert_format.structure("逐字稿原文")
+        self.assertEqual(out["source"], "gemini")
+        self.assertIn("[LLM] 摘錄來源：gemini", buf.getvalue())
+
     def test_missing_key_warns_once(self):
         import io
         from contextlib import redirect_stderr
