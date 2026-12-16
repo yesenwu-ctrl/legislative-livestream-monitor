@@ -1,0 +1,689 @@
+# 校正詞典 2026-12-16
+# 來源：2026-11-18 ASR 原文（680段）比對完美逐字稿蒐集
+# action: auto=可自動校正 / auto_with_context=符合上下文條件才校正 / flag_only=只標待核對不自動改
+# 驗證：正確詞命中 72 -> auto套用後 176 -> auto+context套用後 216（含子字串重疊計數）；誤辨出現共149處，auto可消除100處、context可消除39處、flag保留10處
+entries:
+  - wrong: 訴發部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 12
+    evidence_time: "26:35"
+  - wrong: 書發部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 7
+    evidence_time: "36:01"
+  - wrong: 速發部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 5
+    evidence_time: "42:30"
+  - wrong: 術發部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "50:48"
+  - wrong: 蘇法部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "80:43"
+  - wrong: 輸貿部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "87:17"
+  - wrong: 數學部
+    correct: 數發部
+    category: 機關
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "13:45"
+    note: 後接部長/林依靜時
+  - wrong: 數法部
+    correct: 數發部
+    category: 機關
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "63:04"
+    note: 後接林部長時
+  - wrong: 訴託部
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "19:47"
+  - wrong: 訴發布
+    correct: 數發部
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "153:48"
+  - wrong: 素禪署
+    correct: 數產署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "27:41"
+  - wrong: 素產署
+    correct: 數產署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "143:03"
+  - wrong: 訴產署
+    correct: 數產署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "19:47"
+  - wrong: 衛衛產業署
+    correct: 數位產業署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "14:00"
+  - wrong: 數位產數產業署
+    correct: 數位產業署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "27:11"
+  - wrong: 蘇貞斯
+    correct: 數政司
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "85:54"
+    note: 數位政府司簡稱
+  - wrong: 樹正司
+    correct: 數政司
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "149:37"
+  - wrong: 安親署
+    correct: 資安署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "107:08"
+  - wrong: 自動安全署
+    correct: 資通安全署
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "107:45"
+  - wrong: 國家安親署
+    correct: 國家資通安全署
+    category: 機關
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "107:08"
+    note: 正式名稱為資通安全署，無國家前綴，標待核對
+  - wrong: 治安署
+    correct: 資安署
+    category: 機關
+    action: auto_with_context
+    confidence: medium
+    count_asr: 3
+    evidence_time: "47:27"
+    note: 資安議題/蔡署長上下文；治安署非正式機關名
+  - wrong: 治安院
+    correct: 資安院
+    category: 機關
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "65:31"
+    note: 資安議題上下文
+  - wrong: 國家自動安全研究院
+    correct: 國家資通安全研究院
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "14:15"
+  - wrong: 小寶處
+    correct: 消保處
+    category: 機關
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "93:19"
+    note: 消費者保護上下文
+  - wrong: 自通安全
+    correct: 資通安全
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "26:48"
+  - wrong: 之同安全
+    correct: 資通安全
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "107:08"
+  - wrong: 知通安全管理法
+    correct: 資通安全管理法
+    category: 法規
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "51:33"
+  - wrong: 治安法
+    correct: 資安法
+    category: 法規
+    action: auto_with_context
+    confidence: medium
+    count_asr: 4
+    evidence_time: "51:44"
+    note: 公家機關個資/納管上下文
+  - wrong: 洗凡法
+    correct: 洗錢防制法
+    category: 法規
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "94:45"
+    note: 第三方支付KYC上下文
+  - wrong: 洗錢房市法
+    correct: 洗錢防制法
+    category: 法規
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "32:25"
+  - wrong: 詐欺犯罪防治條例
+    correct: 詐欺犯罪危害防制條例
+    category: 法規
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "28:23"
+    note: 口語簡稱或誤辨，標待核對不自動改
+  - wrong: 19APP
+    correct: 91APP
+    category: 公司
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "128:44"
+  - wrong: 911APP
+    correct: 91APP
+    category: 公司
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "107:45"
+  - wrong: Enthoropic
+    correct: Anthropic
+    category: 公司
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "112:00"
+  - wrong: TW40CC
+    correct: TWCERT/CC
+    category: 組織
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "66:57"
+  - wrong: TWS3CC
+    correct: TWCERT/CC
+    category: 組織
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "66:33"
+  - wrong: 網路通報查軍網
+    correct: 網路詐騙通報查詢網
+    category: 計畫
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "31:02"
+  - wrong: 溫室的分散儲存
+    correct: Web3分散式儲存
+    category: 計畫
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "85:54"
+    note: Web3上下文
+  - wrong: 加密分尺
+    correct: 加密分片
+    category: 計畫
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "85:54"
+  - wrong: 林宜進
+    correct: 林宜敬
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "26:35"
+  - wrong: 林依靜
+    correct: 林宜敬
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "13:45"
+  - wrong: 林書長
+    correct: 林署長
+    category: 人名
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "27:11"
+    note: 數產署署長上下文
+  - wrong: 林軍秀
+    correct: 林俊秀
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "88:22"
+  - wrong: 蔡芙蓉
+    correct: 蔡福隆
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "14:11"
+    note: 資安署署長
+  - wrong: 萬美齡
+    correct: 萬美玲
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "35:30"
+  - wrong: 萬美林
+    correct: 萬美玲
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "12:19"
+  - wrong: 洪孟凱
+    correct: 洪孟楷
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "44:10"
+  - wrong: 邱樂華
+    correct: 邱若華
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "88:11"
+  - wrong: 賴士堡
+    correct: 賴士葆
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "105:37"
+  - wrong: 黃建豪
+    correct: 黃健豪
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "124:06"
+  - wrong: 王健豪
+    correct: 黃健豪
+    category: 人名
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "12:30"
+    note: 委員名單上下文
+  - wrong: 陳青龍
+    correct: 陳清龍
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "56:15"
+  - wrong: 徐富奎
+    correct: 徐富癸
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "12:34"
+  - wrong: 何欣淳
+    correct: 何欣純
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "152:46"
+  - wrong: 何欣存
+    correct: 何欣純
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "56:09"
+  - wrong: 洪玉祥
+    correct: 洪毓祥
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 3
+    evidence_time: "131:44"
+  - wrong: 陳靜德
+    correct: 陳金德
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "124:21"
+  - wrong: 陳清德
+    correct: 陳金德
+    category: 人名
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "95:55"
+    note: 工程會主委上下文
+  - wrong: 陳維祥
+    correct: 陳為祥
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "12:49"
+  - wrong: 陳恆光
+    correct: 沈恆光
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "133:26"
+  - wrong: 聖恆光
+    correct: 沈恆光
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "13:31"
+  - wrong: 陳士凱
+    correct: 陳世凱
+    category: 人名
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "11:34"
+    note: 交通部長
+  - wrong: 公院長
+    correct: 龔院長
+    category: 人名
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "63:04"
+    note: 資安院院長上下文
+  - wrong: 安西里
+    correct: 許智傑
+    category: 人名
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "84:42"
+    note: 上下文為委員關心，無法確定對應，標待核對
+  - wrong: 列館
+    correct: 列管
+    category: 管考用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "22:29"
+    note: 列館+數字+項計畫時
+  - wrong: 醫師人員
+    correct: 議事人員
+    category: 議事用語
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "10:32"
+  - wrong: 會議示錄
+    correct: 會議議事錄
+    category: 議事用語
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "10:36"
+  - wrong: 夜席
+    correct: 列席
+    category: 議事用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "10:48"
+    note: 列席委員/官員上下文
+  - wrong: 討論世上
+    correct: 討論事項
+    category: 議事用語
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "11:04"
+  - wrong: 順面質詢
+    correct: 書面質詢
+    category: 議事用語
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "11:44"
+  - wrong: 禁訴
+    correct: 儘速
+    category: 議事用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "11:52"
+    note: 儘速書面答覆上下文
+  - wrong: 選讀
+    correct: 宣讀
+    category: 議事用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "15:08"
+    note: 請議事人員宣讀上下文
+  - wrong: 減送
+    correct: 檢送
+    category: 議事用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 3
+    evidence_time: "16:00"
+    note: 檢送報告案上下文
+  - wrong: 諮詢
+    correct: 質詢
+    category: 議事用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 5
+    evidence_time: "25:00"
+    note: 登記質詢/書面質詢上下文；一般諮詢不改
+  - wrong: 巡答
+    correct: 詢答
+    category: 議事用語
+    action: auto
+    confidence: high
+    count_asr: 3
+    evidence_time: "11:44"
+  - wrong: 動之
+    correct: 同意
+    category: 議事用語
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "153:40"
+    note: 同意動支誤辨，標待核對
+  - wrong: 上位
+    correct: 散會
+    category: 議事用語
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "153:58"
+    note: 會議結束上下文，標待核對
+  - wrong: 桃源國際機場
+    correct: 桃園國際機場
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "11:06"
+  - wrong: 稅入
+    correct: 歲入
+    category: 預算用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 3
+    evidence_time: "25:23"
+    note: 預算編列上下文
+  - wrong: 稅出
+    correct: 歲出
+    category: 預算用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 1
+    evidence_time: "25:23"
+    note: 預算編列上下文
+  - wrong: 稅度
+    correct: 歲入
+    category: 預算用語
+    action: flag_only
+    confidence: low
+    count_asr: 2
+    evidence_time: "32:25"
+  - wrong: 評管數位轉型
+    correct: 品管數位轉型
+    category: 計畫
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "25:47"
+  - wrong: 機防網路安全
+    correct: 機房網路安全
+    category: 計畫
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "25:47"
+  - wrong: 快速創新生態系
+    correct: 數位創新生態系
+    category: 計畫
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "27:11"
+  - wrong: 財官法人
+    correct: 財團法人
+    category: 組織
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "14:20"
+  - wrong: 參專法人
+    correct: 財團法人
+    category: 組織
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "14:25"
+  - wrong: 財產法輪
+    correct: 財團法人
+    category: 組織
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "14:35"
+  - wrong: 工業車經會
+    correct: 工業策進會
+    category: 組織
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "14:35"
+    note: 資訊工業策進會
+  - wrong: 育理醫院
+    correct: 玉里醫院
+    category: 機關
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "134:22"
+    note: 衛福部玉里醫院
+  - wrong: 流費標
+    correct: 流廢標
+    category: 工程用語
+    action: auto
+    confidence: high
+    count_asr: 2
+    evidence_time: "134:22"
+  - wrong: 經驗工程
+    correct: 新建工程
+    category: 工程用語
+    action: auto_with_context
+    confidence: medium
+    count_asr: 2
+    evidence_time: "134:22"
+    note: 長照病床/校舍新建工程上下文
+  - wrong: 自務院
+    correct: 公務員
+    category: 計畫
+    action: flag_only
+    confidence: low
+    count_asr: 1
+    evidence_time: "33:09"
+    note: 公務員AI化上下文，標待核對
+  - wrong: KY期
+    correct: KYC
+    category: 法規
+    action: auto
+    confidence: high
+    count_asr: 1
+    evidence_time: "94:45"
+    note: 第三方支付上下文
