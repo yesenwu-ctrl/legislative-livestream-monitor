@@ -119,6 +119,10 @@ class ScreenTracker:
             self.signals.append((t, name or ""))
         return self.member_at(t)
 
+    def advance_to(self, t: float) -> str:
+        """主迴圈依媒體時間推進取樣（每 interval 秒補抽到 t）。"""
+        return self.sample(t)
+
     def member_at(self, t: float) -> str:
         """t 附近最近 3 個成功訊號多數決平滑；無訊號回空。"""
         recent = [n for ts, n in self.signals

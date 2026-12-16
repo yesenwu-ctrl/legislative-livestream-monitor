@@ -88,6 +88,12 @@ def summarize_turn(turn: dict, keywords: list[str] | None = None) -> str:
     text = turn.get("text") or ""
     if not text:
         return ""
+    from .extract import flag_uncertain_units, mask_uncertain_units
+    flags = flag_uncertain_units(text)
+    unit_note = (f"\n【數字單位待核對：{'、'.join(flags)}】"
+                 if flags else "")
+    # 截斷量詞先遮蔽再送 LLM，避免模型自行補成「四千公頃」
+    text = mask_uncertain_units(text)
     # 會後線步驟2/3/5：順稿＋字詞檢查＋事實差異回圈（上限2，超限退規則版）
     try:
         from .smoothing import verify_and_smooth
@@ -96,8 +102,8 @@ def summarize_turn(turn: dict, keywords: list[str] | None = None) -> str:
         pass
     out = ollama_summary(text, keywords)
     if out and "【" in out:
-        return out.replace("\n\n", "\n")
-    return rule_summarize(text, keywords)
+        return out.replace("\n\n", "\n") + unit_note
+    return rule_summarize(text, keywords) + unit_note
 
 
 def update_alert_summaries(store, session_id: int,

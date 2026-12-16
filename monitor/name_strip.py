@@ -238,13 +238,27 @@ def ocr_strip_frame(frame_path, legislators, officials):
 
 class NameStripTracker:
     def __init__(self, video="", legislators=None, officials=None,
-                 interval=3.0, sample_fn=None, enabled=True):
+                 interval=3.0, sample_fn=None, enabled=True,
+                 audio_wall_start=None, screen_offset=None):
         self.video = video
         self.legislators = legislators or []
         self.officials = officials or []
         self.interval = max(0.5, float(interval))
         self.signals = []
         self.aligner = WallAligner()
+        # 牆鐘校準來源（三者可任選其一；都沒給＝沿用外部 aligner.add）：
+        # - audio_wall_start：音訊 t=0 的牆鐘秒數（IVOD 音源＋YT 影像），
+        #   由任一份影格牆鐘自動求 offset（每 10 分鐘用中位數重校）
+        # - screen_offset：影像時間 = 音訊時間 + screen_offset（同來源為 0）
+        # - 外部直接呼叫 aligner.add(...)
+        self._audio_wall_start = (None if audio_wall_start is None
+                                  else float(audio_wall_start))
+        self._known_offset = (None if screen_offset is None
+                              else -float(screen_offset))
+        if self._known_offset is not None:
+            # 已知偏移：一開始就依正確影像時間取樣（牆鐘仍會續期／重校）
+            self.aligner.offset = self._known_offset
+            self.aligner.calibrated = True
         self._last_sample = -1e18
         self.enabled = enabled
         self.disabled_reason = ""
@@ -300,7 +314,49 @@ class NameStripTracker:
             sig = raw
             sig.t = t
         self.signals.append(sig)
+        if sig.wall is not None:
+            self._feed_wall(sig)
         return sig
+
+    def _feed_wall(self, sig):
+        """每格牆鐘讀值餵給 WallAligner：首次校準、續期（last_wall_t）、
+        每 10 分鐘重校 offset。"""
+        if self._audio_wall_start is not None:
+            # 音訊 t=0 牆鐘固定；任一份影格牆鐘都能解出影像→音訊偏移
+            self.aligner.add(sig.t, sig.wall, 0.0, self._audio_wall_start)
+        elif self._known_offset is not None:
+            # 已知 screen_offset：用一致的 (t, wall) 樣本維持校準與續期
+            self.aligner.add(sig.t, sig.wall,
+                             sig.t + self._known_offset, sig.wall)
+
+    def _ensure_calibrated(self):
+        """audio_wall_start 模式：先抽一格讀影像牆鐘，立即求出偏移。"""
+        if (self.aligner.calibrated or self._audio_wall_start is None
+                or not self.enabled):
+            return
+        try:
+            raw = self._sample_fn(0.0)
+        except Exception:
+            return
+        if isinstance(raw, dict):
+            wall = raw.get("wall")
+        elif isinstance(raw, (tuple, list)):
+            wall = raw[2] if len(raw) > 2 else None
+        else:
+            wall = getattr(raw, "wall", None)
+        if wall is not None:
+            self.aligner.add(0.0, wall, 0.0, self._audio_wall_start)
+
+    def advance_to(self, t):
+        """依媒體時間（音訊座標）補抽到 t 的姓名條訊號。
+
+        VOD 主迴圈每收一個 chunk 呼叫一次；內部以 interval 節流，
+        讓「60 秒 ≥16 格持續一致」門檻在正式流程也能達成。
+        """
+        if not self.enabled:
+            return
+        self._ensure_calibrated()
+        self.sample(self.aligner.to_yt(t))
 
     def start_background(self, start_t=0.0):
         if not self.enabled or self._thread is not None:
@@ -339,6 +395,7 @@ class NameStripTracker:
         return any(abs(t - c) <= BOUNDARY_GUARD for c in changes)
 
     def arbitrate_at(self, t, voice_member, text=""):
+        self._ensure_calibrated()
         yt_t = self.aligner.to_yt(t)
         self.sample(yt_t)
         questioner, respondent, conf_q, _conf_r = self.pair_at(yt_t)

@@ -40,7 +40,8 @@ from pathlib import Path
 import numpy as np
 
 from .extract import (SpeakerTracker, extract_deadline,
-                      extract_fields, extract_request, summarize)
+                      extract_fields, extract_request, flag_uncertain_units,
+                      mask_uncertain_units, summarize)
 from .keywords import (AlertDeduper, KeywordSet, SourceTracker,
                        apply_corrections,
                        match_with_context, normalize)
@@ -451,6 +452,14 @@ def run_pipeline(
             fields["deadline"] = extract_deadline(window)
             fields["summary"] = summarize(window, match.all_hits
                                           if match else None)
+            unit_flags = flag_uncertain_units(display)
+            if unit_flags:
+                fields["summary"] = (
+                    (fields.get("summary") or "") +
+                    f"【數字單位待核對：{'、'.join(unit_flags)}】").strip()
+                import sys as _sys
+                print(f"[數字護欄] 單位待核對：{'、'.join(unit_flags)}",
+                      file=_sys.stderr)
         else:
             fields = {"member": speakers.member, "request": "",
                       "deadline": "", "summary": ""}
@@ -525,7 +534,8 @@ def run_pipeline(
                                        deadline=fields["deadline"] or None,
                                        summary=((fields.get("summary") or "") + (" " + fields["screen_note"] if fields.get("screen_note") else "")).strip() or None)
             context = " ".join(recent_display[-3:]) or display
-            structured_out = _structured(context, match.all_hits, structured)
+            structured_out = _structured(
+                mask_uncertain_units(context), match.all_hits, structured)
             if structured_out:
                 _correct_structure(structured_out, keywords.corrections)
             if structured_out and roster is not None:
@@ -568,6 +578,12 @@ def run_pipeline(
                              f"{match.level},{fields.get('member') or ''}\n")
 
     for chunk in chunks:
+        # 先依目前媒體時間抽影格（第一塊 elapsed=0 → 抽開頭一格），
+        # 讓每個語音段開始時已有對應時間的姓名條訊號
+        if screen_tracker is not None:
+            advance = getattr(screen_tracker, "advance_to", None)
+            if callable(advance):
+                advance(elapsed)
         elapsed += len(chunk) / SAMPLE_RATE
         for segment in segmenter.feed(chunk):
             handle(segment)

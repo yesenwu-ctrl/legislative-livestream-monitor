@@ -499,6 +499,73 @@ def excerpt(text: str, keywords: list[str] | None = None,
     return joined.rstrip("；，、") + "。"
 
 
+# 數字＋量詞護欄（2026-12-16 Breeze 實測「4,000 間」聽成「4,000 公」）：
+# 數字後若接疑似量詞字但不成完整單位（如單獨「公」），回傳待核對 token。
+_UNIT_NUM_RE = re.compile(r"(?<![\d.])(\d[\d,]*(?:\.\d+)?)\s*")
+_UNIT_STARTS = set(
+    "年月日天週小分秒歲成倍個位名人間件條項案次屆期場輪堂頁筆字句段章節"
+    "款元塊萬億千百兆台輛艘架席所棟層樓坪度瓦噸斤克里頃升畝毫公之叉號"
+    "版點刻時波局碼番折額票戶部機車班校院系村鄰路巷弄則篇本冊張片支把"
+    "套組批群對雙副份箱袋包瓶杯顆粒滴卡又家平星歐瓩立美趴門")
+_VALID_UNITS = tuple(sorted({
+    "年", "年度", "月", "月份", "日", "天", "週", "週年", "星期", "小時",
+    "時", "分鐘", "分", "秒", "秒鐘", "歲", "成", "倍", "個", "個月", "位",
+    "名", "人", "人次", "家", "間", "件", "條", "項", "案", "次", "屆",
+    "期", "場", "輪", "堂", "頁", "筆", "字", "句", "段", "章", "節", "款",
+    "元", "塊", "萬元", "億元", "千元", "百元", "美元", "歐元", "日圓",
+    "台", "輛", "艘", "架", "席", "所", "棟", "層", "樓", "坪", "度",
+    "度電", "千瓦", "瓩", "瓦", "噸", "公噸", "公斤", "公克", "公釐",
+    "公分", "公尺", "公里", "公頃", "公升", "公畝", "平方公里",
+    "立方公尺", "百萬", "千萬", "萬", "千", "百", "億", "兆", "%", "％",
+    "趴", "分之", "又", "號", "版", "點", "刻", "波", "局", "碼", "番",
+    "折", "額", "票", "戶", "部", "門", "機", "車", "班", "校", "院",
+    "系", "里", "村", "鄰", "路", "段", "巷", "弄", "則", "篇", "本",
+    "冊", "張", "片", "支", "把", "套", "組", "批", "群", "對", "雙",
+    "副", "份", "箱", "袋", "包", "瓶", "杯", "顆", "粒", "滴", "卡",
+    "公車", "公寓", "公園",
+}, key=len, reverse=True))
+
+
+def _uncertain_unit_hits(text: str):
+    for m in _UNIT_NUM_RE.finditer(text or ""):
+        rest = text[m.end():m.end() + 8]
+        if not rest or rest[0] in "%％":
+            continue
+        core = rest.lstrip("多幾餘來")
+        if not core or core[0] not in _UNIT_STARTS:
+            continue
+        if any(core.startswith(u) for u in _VALID_UNITS):
+            continue
+        yield m.start(), m.end() + 1, m.group(1), rest[0]
+
+
+def flag_uncertain_units(text: str) -> list[str]:
+    """抓出「數字＋疑似被截斷量詞」的片段（如 4,000 公）供卡片標待核對。
+
+    完整單位（公斤、間、件、%、個月…）不標；量詞字後接的不是單位
+    而是其他詞（如「4,000 件事」開頭「件」本身是完整單位）也不標。
+    """
+    if not text:
+        return []
+    out: list[str] = []
+    for _, _, num, ch in _uncertain_unit_hits(text):
+        token = num + ch
+        if token not in out:
+            out.append(token)
+    return out
+
+
+def mask_uncertain_units(text: str) -> str:
+    """把待核對的「數字＋截斷量詞」換成「數字〔單位待核對〕」再送 LLM，
+    避免模型自行腦補單位（例如把「4,000 公」寫成「四千公頃」）。"""
+    if not text:
+        return text
+    hits = list(_uncertain_unit_hits(text))
+    for start, end, num, _ch in reversed(hits):
+        text = text[:start] + num + "〔單位待核對〕" + text[end:]
+    return text
+
+
 def extract_fields(text: str, tracker: SpeakerTracker | None = None) -> dict:
     """一次抽三個欄位。tracker 會先更新（委員跨段持續）。"""
     member = tracker.update(text) if tracker is not None else ""

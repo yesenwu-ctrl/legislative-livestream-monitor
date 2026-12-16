@@ -134,6 +134,78 @@ class PairLockTest(unittest.TestCase):
         self.assertIn("整輪佐證", note)
 
 
+class AdvanceSamplingTest(unittest.TestCase):
+    def test_advance_to_samples_every_interval_in_media_time(self):
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=36000.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn, screen_offset=0.0)
+        for i in range(1, 61):
+            tr.advance_to(float(i))
+        # 每 3 秒一格：1,4,7,...58 共 20 格 → 60 秒窗內可達 16 格門檻
+        self.assertGreaterEqual(len(calls), 19)
+        self.assertLessEqual(len(calls), 21)
+        self.assertFalse(tr.aligner.degraded(60))
+        member, note = tr.arbitrate_at(60, "許智傑")
+        self.assertEqual(member, "洪孟楷")
+        self.assertIn("依截圖修正", note)
+
+    def test_screen_offset_maps_audio_time_to_video_time(self):
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=36000.0)
+
+        # 影像時間 = 音訊時間 + 10
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn, screen_offset=10.0)
+        tr.advance_to(12.0)
+        tr.advance_to(15.0)
+        self.assertEqual(calls, [22.0, 25.0])
+        self.assertFalse(tr.aligner.degraded(15))
+        self.assertEqual(tr.aligner.to_yt(12.0), 22.0)
+
+    def test_audio_wall_start_calibrates_offset_from_frame_wall(self):
+        # 音訊 t=0 牆鐘 10:00:00；影像 t=0 牆鐘 09:59:40 → 影像比音訊晚 20 秒
+        # （音訊 t=0 對應影像 t=20）
+        def fn(t):
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=35980.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn,
+                              audio_wall_start=36000.0)
+        tr.advance_to(1.0)
+        self.assertTrue(tr.aligner.calibrated)
+        self.assertEqual(tr.aligner.offset, -20.0)
+        self.assertEqual(tr.aligner.to_yt(0.0), 20.0)
+        self.assertFalse(tr.aligner.degraded(1.0))
+
+    def test_cli_align_flags(self):
+        from monitor.cli import build_parser, validate_args
+        p = build_parser()
+        args = p.parse_args(["--file", "a.mp4", "--screen-video", "b.mp4",
+                             "--audio-wall-start", "10:00:00"])
+        validate_args(p, args)
+        self.assertEqual(args.audio_wall_start, "10:00:00")
+        args = p.parse_args(["--file", "a.mp4", "--screen-video", "b.mp4",
+                             "--screen-offset", "12.5"])
+        validate_args(p, args)
+        self.assertEqual(args.screen_offset, 12.5)
+        bad = p.parse_args(["--file", "a.mp4", "--screen-video", "b.mp4",
+                            "--audio-wall-start", "10:00",
+                            "--screen-offset", "1"])
+        with self.assertRaises(SystemExit):
+            validate_args(p, bad)
+
+
 class ChooseSpeakerTest(unittest.TestCase):
     def test_handover_to_respondent(self):
         sp, note = choose_speaker("請副署長說明", "萬美玲", "林宜敬",

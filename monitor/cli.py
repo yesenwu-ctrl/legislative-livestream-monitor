@@ -119,6 +119,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="影像輔助來源（YouTube 國會頻道直播/回放；音源"
                         "IVOD 為主、影像 YT 輔助。給定時改讀左右姓名條"
                         "+牆鐘對齊，未給定用主來源登記表紅格）")
+    p.add_argument("--screen-offset", type=float, default=None,
+                   help="影像時間 = 音訊時間 + 秒數（未給定時：同一檔案／"
+                        "同一 URL 視為 0；不同來源請改用 --audio-wall-start）")
+    p.add_argument("--audio-wall-start", default=None,
+                   help="音訊 t=0 的牆鐘時間 HH:MM:SS（IVOD 音源搭配 YT "
+                        "影像時，由影像牆鐘自動求時間偏移）")
     p.add_argument("--punctuate", action="store_true",
                    help="提醒段落顯示前用 LLM 只加標點（約 1–3 秒/則；"
                         "改字就退回原文+句號。原文 DB 不變）")
@@ -147,6 +153,16 @@ def validate_args(parser: argparse.ArgumentParser, args) -> None:
         parser.error("--text-file 本來就不經 ASR，請勿加 --no-asr")
     if args.time_offset < 0:
         parser.error("--time-offset 不可為負數")
+    if args.audio_wall_start is not None:
+        from .name_strip import parse_wall_clock
+        if parse_wall_clock(args.audio_wall_start) is None:
+            parser.error("--audio-wall-start 格式須為 HH:MM:SS")
+        if args.screen_offset is not None:
+            parser.error("--audio-wall-start 與 --screen-offset 請擇一")
+    if args.screen_offset is not None and not args.screen_video:
+        parser.error("--screen-offset 需搭配 --screen-video")
+    if args.audio_wall_start is not None and not args.screen_video:
+        parser.error("--audio-wall-start 需搭配 --screen-video")
     if (args.line_group_id or args.line_user_id) and not (
             args.line or args.line_dry_run):
         parser.error("--line-group-id/--line-user-id 需搭配 --line 或 "
@@ -249,14 +265,28 @@ def main(argv: list[str] | None = None) -> int:
             screen_tracker = None
             if args.screen_id and args.screen_video:
                 # v14 影像新模式：YT 左右姓名條＋牆鐘對齊 IVOD 音源
-                from .name_strip import NameStripTracker
+                from .name_strip import NameStripTracker, parse_wall_clock
+                screen_offset = args.screen_offset
+                if screen_offset is None:
+                    same_file = bool(
+                        args.file and
+                        Path(args.screen_video).resolve()
+                        == Path(args.file).resolve())
+                    same_url = bool(args.url
+                                    and args.url == args.screen_video)
+                    if same_file or same_url:
+                        screen_offset = 0.0
+                audio_wall_start = (parse_wall_clock(args.audio_wall_start)
+                                    if args.audio_wall_start else None)
                 screen_tracker = NameStripTracker(
                     args.screen_video,
                     legislators=(getattr(roster, "committee_members", None)
                                  or getattr(roster, "all_members", None)
                                  or []),
                     officials=getattr(roster, "officials", None) or [],
-                    interval=args.screen_interval)
+                    interval=args.screen_interval,
+                    screen_offset=screen_offset,
+                    audio_wall_start=audio_wall_start)
             elif args.screen_id:
                 from .screen_tracker import ScreenTracker
                 screen_tracker = ScreenTracker(
