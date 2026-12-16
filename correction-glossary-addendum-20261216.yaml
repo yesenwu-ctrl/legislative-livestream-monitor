@@ -1,0 +1,33 @@
+# 校正詞典增補 2026-12-16
+# 來源：2026-10-14、2026-06-03 原始 ASR（faster-whisper small）對照完美紀錄（答案卷）挖掘
+# 基準詞典：correction-glossary-20261216.yaml（11/18，93 條）
+# action: auto=可自動校正 / auto_with_context=符合上下文才校正 / flag_only=只標待核對
+# count_1014 / count_0603：原始 ASR 出現次數
+entries:
+  - {wrong: 數發布, correct: 數發部, category: 機關, action: auto, confidence: high, count_1014: 6, count_0603: 6}
+  - {wrong: 數發佈, correct: 數發部, category: 機關, action: auto, confidence: high, count_1014: 7, count_0603: 2}
+  - {wrong: 蘇發部, correct: 數發部, category: 機關, action: auto, confidence: high, count_1014: 2, count_0603: 8}
+  - {wrong: 出發部, correct: 數發部, category: 機關, action: auto_with_context, confidence: high, count_1014: 4, count_0603: 3, note: 前後為請/我們/提出的業務報告等機關語境；動詞出發+部會名時不改}
+  - {wrong: 觸發部, correct: 數發部, category: 機關, action: auto_with_context, confidence: high, count_1014: 1, count_0603: 5, note: 機關列舉或主管/管平台語境}
+  - {wrong: 蘇華部, correct: 數發部, category: 機關, action: auto, confidence: high, count_1014: 4, count_0603: 2}
+  - {wrong: 數位平正皮夾, correct: 數位憑證皮夾, category: 計畫, action: auto, confidence: high, count_1014: 3, count_0603: 2}
+  - {wrong: 治安認證, correct: 資安認證, category: 計畫, action: auto_with_context, confidence: high, count_1014: 3, count_0603: 0, note: 取得/通過語境}
+  - {wrong: 數位任性, correct: 數位韌性, category: 計畫, action: auto, confidence: high, count_1014: 1, count_0603: 3}
+  - {wrong: 資安任性, correct: 資安韌性, category: 計畫, action: auto, confidence: high, count_1014: 1, count_0603: 2}
+  - {wrong: 刑政院, correct: 行政院, category: 機關, action: auto, confidence: high, count_1014: 0, count_0603: 4}
+  - {wrong: 行任院, correct: 行政院, category: 機關, action: auto, confidence: high, count_1014: 0, count_0603: 2}
+  - {wrong: 衛福物, correct: 衛福部, category: 機關, action: auto, confidence: high, count_1014: 0, count_0603: 3}
+  - {wrong: 立法治, correct: 立法院, category: 機關, action: auto_with_context, confidence: medium, count_1014: 0, count_0603: 2, note: 後接委員/會議語境}
+  - {wrong: 林楚穎, correct: 林楚茵, category: 人名, action: auto, confidence: high, count_1014: 2, count_0603: 0}
+  - {wrong: 楊瓊英, correct: 楊瓊瓔, category: 人名, action: auto, confidence: high, count_1014: 0, count_0603: 3}
+  - {wrong: 陳慶龍, correct: 陳清龍, category: 人名, action: auto_with_context, confidence: high, count_1014: 0, count_0603: 2, note: 委員語境}
+  - {wrong: 消基位, correct: 消基會, category: 機關, action: auto, confidence: high, count_1014: 2, count_0603: 0}
+  - {wrong: 通常會, correct: 通傳會, category: 機關, action: auto_with_context, confidence: medium, count_1014: 1, count_0603: 3, note: 通常會是合法副詞片語；僅機關列舉/預算單位語境才改}
+  - {wrong: 委員長, correct: 委員會, category: 機關, action: flag_only, confidence: low, count_1014: 3, count_0603: 5, note: 委員長為合法稱謂，多為召委稱呼誤辨，不自動改}
+  - {wrong: 數位平, correct: 數位憑證皮夾, category: 計畫, action: flag_only, confidence: low, count_1014: 5, count_0603: 2, note: 截斷形，可能為數位平台/皮夾，靠上下文補全}
+  - {wrong: 三大電信公司, correct: 3大電信公司, category: 數字單位, action: auto_with_context, confidence: high, count_1014: 6, count_0603: 0, note: 數字格式正規化，非 ASR 誤辨}
+# 格式規則（非詞條，輸出前正規化）:
+# - 台->臺：臺灣/臺北/臺馬/平臺依公報體例（10/14 迭代一 台171:臺9，完美 臺352）；公司/產品專名保留原寫法
+# - 量詞一：一個/一次/一件等泛用量詞保留中文數字，勿全轉 1個/1次（10/14  surplus 1個 251處、6/3 60處，評分精確比對受罰且讀感差）；有實際數量意義才用阿拉伯數字
+# - 單位臺/台：947臺（完美）vs 947台（迭代一）統一臺
+# - 日期日/號：19日（完美）vs 19號（ASR）依公報體例用日，auto_with_context
