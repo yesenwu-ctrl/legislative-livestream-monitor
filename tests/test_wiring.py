@@ -31,6 +31,13 @@ class TestWiring(unittest.TestCase):
         self.assertIsInstance(s, dict)
         self.assertTrue(s.get("points"), "定版格式須有質詢重點")
 
+    def test_default_asr_is_breeze(self):
+        from monitor.pipeline import DEFAULT_MODEL, Transcriber
+        import inspect
+        self.assertIn("Breeze-ASR-25", DEFAULT_MODEL)
+        sig = inspect.signature(Transcriber.__init__)
+        self.assertEqual(sig.parameters["model"].default, DEFAULT_MODEL)
+
     def test_post_meeting_summary_uses_smoothing_path(self):
         # 無 Ollama 時順稿退規則清理、摘要退規則式，不得拋錯且須有輸出
         out = summarize_turn({"text": "委員質詢數位產業署，480萬消費者受影響，要求說明調查進度"}, ["數位產業署"])

@@ -4,7 +4,8 @@
 - M3 Max，36GB RAM，1TB
 
 ## 轉錄
-- mlx-whisper large-v3-turbo（本機 ASR）
+- Breeze-ASR-25（Maxkuo/Breeze-ASR-25-mlx-q8，MediaTek-Research/Breeze-ASR-25 的 MLX 8-bit 直轉；程式預設 ASR，2026-12-16 定案）
+- 備援：large-v3-turbo（mlx-community/whisper-large-v3-turbo）、Qwen3-ASR-zh-TW
 - Silero VAD 串流切段（需 torch）
 - OpenCC 簡轉繁、pypinyin 姓名校正
 

@@ -16,9 +16,12 @@ YouTube 輔助。左右直式姓名條是國會頻道 overlay（左：立法委�
   內容判讀）；判不出的疑難段才逐幀嘴型仲裁（介面先行，
   本機 Apple Vision/MediaPipe 實測後接，mock 可測）。
 - 平行執行不擋 ASR（背景執行緒取樣）；降級一律 stderr 明示，
-  不靜默失敗。OCR 引擎：本機 Apple Vision 優先（介面預留），
-  tesseract chi_tra 備援——實測 tesseract 對直式堆疊字命中率
-  低，單格不可靠，須靠模糊比對＋投票。
+  不靜默失敗。OCR 引擎：姓名條（直式堆疊字）用 tesseract
+  chi_tra_vert --psm 5（實測 11/18 真實影格：chi_tra 橫式模式
+  0/18、直式 psm6 0/18、直式 psm5 才正確讀出「林俊憲(民)」
+  「數發部長 林宜敬」；Apple Vision 對直式中文全回空，不採用）；
+  牆鐘（水平日期時間）用 tesseract eng --psm 7（chi_tra 讀不出）。
+  單格仍不可靠，須靠名冊模糊比對＋多格投票。
 """
 from __future__ import annotations
 
@@ -211,7 +214,7 @@ def ocr_strip_frame(frame_path, legislators, officials):
         return StripSignal(t=0.0)
     w, h = frame.size
 
-    def crop_text(box):
+    def crop_text(box, lang="chi_tra_vert", psm=5):
         x0, y0, x1, y1 = box
         crop = frame.crop((int(w * x0), int(h * y0),
                            int(w * x1), int(h * y1)))
@@ -219,11 +222,12 @@ def ocr_strip_frame(frame_path, legislators, officials):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "strip.png"
             crop.save(p)
-            return _ocr(p, "chi_tra", psm=5)
+            return _ocr(p, lang, psm=psm)
 
     raw_left = crop_text(LEFT_STRIP)
     raw_right = crop_text(RIGHT_STRIP)
-    wall_text = crop_text(WALL_CLOCK_BOX)
+    # 牆鐘是水平數字（11-18-115 10:04:16），chi_tra 讀不出，用 eng
+    wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7)
     return StripSignal(
         t=0.0,
         left=fuzzy_match_name(raw_left, legislators),

@@ -49,7 +49,10 @@ from .notify import (Alert, ConsoleNotifier, FollowUp, format_timestamp,
 from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
 from .storage import Store
 
-DEFAULT_MODEL = "mlx-community/whisper-large-v3-turbo"
+# 2026-12-16 定案：ASR 本機優先 Breeze-ASR-25（聯發科台灣華語微調
+# Whisper large-v2；Maxkuo/Breeze-ASR-25-mlx-q8 為 MLX 8-bit 直轉，
+# 未再訓練）；Qwen3-ASR-zh-TW 為備援。可用 --model 覆寫。
+DEFAULT_MODEL = "Maxkuo/Breeze-ASR-25-mlx-q8"
 CHUNK_SAMPLES = SAMPLE_RATE
 
 

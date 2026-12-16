@@ -37,6 +37,30 @@ class CleanFuzzyTest(unittest.TestCase):
                                           LEGISLATORS), "洪孟楷")
         self.assertEqual(fuzzy_match_name("林", OFFICIALS), "林宜敬")
 
+class OcrEngineTest(unittest.TestCase):
+    def test_vertical_strips_use_chi_tra_vert_wall_uses_chi_tra(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from PIL import Image
+        from monitor.name_strip import ocr_strip_frame
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "frame.png"
+            Image.new("RGB", (1920, 1080), (0, 0, 0)).save(p)
+            calls = []
+
+            def fake_ocr(img_path, lang="chi_tra", psm=7):
+                calls.append((lang, psm))
+                if len(calls) <= 2:
+                    return "王美惠"
+                return "11-18-115 09:46:55"
+
+            with patch("monitor.screen_id._ocr", side_effect=fake_ocr):
+                sig = ocr_strip_frame(p, LEGISLATORS, OFFICIALS)
+        self.assertEqual(calls, [("chi_tra_vert", 5), ("chi_tra_vert", 5),
+                                 ("eng", 7)])
+        self.assertEqual(sig.wall, 9 * 3600 + 46 * 60 + 55)
+
     def test_fuzzy_no_match(self):
         self.assertEqual(fuzzy_match_name("蜀去閃", LEGISLATORS), "")
         self.assertEqual(fuzzy_match_name("", LEGISLATORS), "")
