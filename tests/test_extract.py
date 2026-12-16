@@ -263,6 +263,32 @@ class GazetteCorrectionTests(unittest.TestCase):
             self.assertIn(name, roster.officials, name)
 
 
+class EconomicCommitteeTest(unittest.TestCase):
+    """經濟委員會 12/16-17 中小企業發展條例審查：強/一般關鍵字＋委員會名單。"""
+
+    def test_keywords(self):
+        from monitor.keywords import load_keywords, match_text
+        kw = load_keywords(Path(__file__).parent.parent / "keywords.yaml")
+        for t, need in [("租稅優惠應擴大適用", "租稅優惠"),
+                        ("研發投資抵減比率提高", "投資抵減"),
+                        ("中小微企業轉型升級", "轉型升級"),
+                        ("數位發展部應說明", "數位發展部")]:
+            m = match_text(t, kw)
+            self.assertEqual(m.level, "yellow", t)
+            self.assertIn(need, m.all_hits, t)
+        for t in ("研發", "補助", "輔導"):
+            self.assertEqual(match_text(t, kw).level, "green", t)
+
+    def test_committee_roster_file(self):
+        import yaml
+        d = yaml.safe_load((Path(__file__).parent.parent /
+                            "economic-committee-roster.yaml").read_text(
+                                encoding="utf-8"))
+        self.assertEqual(len(d["members"]), 14)
+        self.assertIn("鄭正鈐", d["members"])
+        self.assertIn("鍾佳濱", d["members"])
+
+
 class MeetingAdminTests(unittest.TestCase):
     def test_deadline_announcement_is_yellow(self):
         from monitor.keywords import load_keywords, match_text

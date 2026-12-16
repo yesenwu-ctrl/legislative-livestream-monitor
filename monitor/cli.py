@@ -43,6 +43,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", default=str(ROOT / "monitor.db"), help="SQLite 路徑")
     p.add_argument("--keywords", default=str(ROOT / "keywords.yaml"),
                    help="關鍵詞 YAML 路徑")
+    p.add_argument("--committee-roster", default=None,
+                   help="委員會名單 YAML（如 economic-committee-roster.yaml："
+                        "members 清單）→ committee_members 優先比對")
     p.add_argument("--legislators", default=str(ROOT / "legislators.yaml"),
                    help="立法院委員名冊 YAML（ASR 姓名校正用；不存在則不校正）")
     p.add_argument("--vad", choices=["auto", "energy", "silero"], default="auto",
@@ -220,6 +223,13 @@ def main(argv: list[str] | None = None) -> int:
     if Path(args.legislators).exists():
         roster = NameRoster.load(args.legislators,
                                  committee=args.committee)
+        cr = getattr(args, "committee_roster", None)
+        if cr and Path(cr).exists():
+            import yaml as _yaml
+            _d = _yaml.safe_load(Path(cr).read_text(encoding="utf-8")) or {}
+            _m = [str(x) for x in (_d.get("members") or []) if x]
+            if _m:
+                roster.committee_members = _m
     store = Store(args.db)
     source = args.url or args.file or args.text_file
     session_id = store.start_session(
