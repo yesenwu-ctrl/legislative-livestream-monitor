@@ -33,7 +33,8 @@ class AlertFormatTests(unittest.TestCase):
         self.assertTrue(any(t.startswith("　- ") for t in texts))
 
     def test_fallback_when_llm_down(self):
-        with patch.object(alert_format, "llm_structure", return_value=None):
+        with patch.object(alert_format, "gemini_structure", return_value=None), \
+                patch.object(alert_format, "llm_structure", return_value=None):
             out = alert_format.structure(
                 "91APP在10月16號公告資料庫遭攻擊1329個品牌480萬消費者受影響",
                 ["91APP"])
@@ -47,7 +48,8 @@ class AlertFormatTests(unittest.TestCase):
                    {"role": "主要或輔助", "name": "", "title": "", "points": []},
                    {"role": "主要", "name": "林宜敬", "title": "部长",
                     "points": ["已說明"]}]}
-        with patch.object(alert_format, "llm_structure", return_value=raw):
+        with patch.object(alert_format, "gemini_structure", return_value=None), \
+                patch.object(alert_format, "llm_structure", return_value=raw):
             out = alert_format.structure("x")
         self.assertIn("合併", out["points"][0])
         self.assertNotIn("简", out["points"][0])
@@ -80,6 +82,7 @@ class AlertFormatTests(unittest.TestCase):
         def fake_urlopen(req, timeout=None):
             captured["url"] = req.full_url
             captured["key"] = req.headers.get("X-goog-api-key")
+            captured["body"] = json.loads(req.data.decode()) if req.data else {}
             return FakeResp(json.dumps(body).encode())
 
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
@@ -92,6 +95,8 @@ class AlertFormatTests(unittest.TestCase):
         self.assertEqual(out["points"], ["重點1"])
         self.assertIn("gemini-flash-latest", captured["url"])
         self.assertEqual(captured["key"], "test-key")
+        self.assertEqual(
+            captured["body"]["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0)
 
     def test_gemini_failure_falls_back_to_ollama(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \

@@ -815,6 +815,8 @@ class StructuredWiringTests(unittest.TestCase):
             store = Store(Path(tmp) / "t.db")
             sid = store.start_session("x")
             with mock.patch.dict("os.environ", {"MONITOR_STRUCTURED": "1"}), \
+                    mock.patch("monitor.alert_format.gemini_structure",
+                               return_value=None), \
                     mock.patch("monitor.alert_format.llm_structure",
                                return_value=fake) as llm:
                 with redirect_stdout(io.StringIO()):

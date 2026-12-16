@@ -6,7 +6,7 @@ API key，環境變數 GEMINI_API_KEY，本機由 Keychain 注入，不寫死、
 再失敗退回規則式摘錄並標 fallback。內部判斷不走雲端。
 """
 from __future__ import annotations
-import json, os, subprocess, sys, urllib.request
+import json, os, subprocess, sys, urllib.error, urllib.request
 from .extract import excerpt
 
 GEMINI_KEYCHAIN_SERVICE = "gemini-api-key"
@@ -58,7 +58,13 @@ PROMPT = (
 )
 
 def gemini_structure(text, timeout=60):
-    """Gemini Flash structured excerpt. No key -> None (fall back)."""
+    """Gemini Flash structured excerpt. No key -> None (fall back).
+
+    實測（2026-12-16）：
+    - gemini-flash-latest 預設會「思考」→ 單次 42–60 秒甚至 timeout；
+      關掉思考（thinkingConfig.thinkingBudget=0）後 2.5–3 秒。
+    - 偶發 503（high demand）→ 簡短重試一次；400/401/403（key 無效）不重試。
+    """
     global _warned_no_key
     api_key = load_gemini_api_key()
     if not api_key:
@@ -73,15 +79,34 @@ def gemini_structure(text, timeout=60):
     payload = json.dumps({
         "contents": [{"parts": [{"text": PROMPT + text[:8000]}]}],
         "generationConfig": {"temperature": 0.2,
-                             "responseMimeType": "application/json"},
+                             "responseMimeType": "application/json",
+                             "thinkingConfig": {"thinkingBudget": 0}},
     }).encode()
     req = urllib.request.Request(
         GEMINI_URL.format(model=GEMINI_MODEL), data=payload,
         headers={"Content-Type": "application/json",
                  "x-goog-api-key": api_key})
+    data = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 401, 403):
+                return None          # key/請求無效，不用重試
+            if attempt == 0:
+                import time as _t
+                _t.sleep(0.8)
+                continue
+            return None
+        except Exception:
+            if attempt == 0:
+                continue
+            return None
+    if not data:
+        return None
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
         raw = data["candidates"][0]["content"]["parts"][0]["text"]
         out = json.loads(raw)
     except Exception:
