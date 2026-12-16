@@ -63,4 +63,6 @@
   - 左／右姓名條：`chi_tra_vert`、`psm=5`
   - 底部牆鐘（水平日期時間）：`eng`、`psm=7`（不可套直式中文模式）
 - 文件：`docs/specs/LOCAL-DEPENDENCIES-20261216.md` ASR 段落更新。
+- 影格格式：`NameStripTracker._default_sample` 由 `frame.jpg`（ffmpeg q3）改為 `frame.png` 無損——
+  同一片段實測左側姓名條命中由 4/34 提升至 15/34（JPEG 壓縮傷細筆畫）。
 - 回歸測試：`tests/test_name_strip.py::OcrEngineTest`（確認左右用 chi_tra_vert/5、牆鐘用 eng/7）。

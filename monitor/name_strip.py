@@ -270,7 +270,8 @@ class NameStripTracker:
     def _default_sample(self, t):
         from .screen_id import grab_frame
         with tempfile.TemporaryDirectory() as tmp:
-            frame = Path(tmp) / "frame.jpg"
+            # 用 PNG 無損：JPEG q3 會讓左側姓名條 OCR 命中從 15/34 掉到 4/34
+            frame = Path(tmp) / "frame.png"
             if not grab_frame(self.video, t, frame):
                 return StripSignal(t=t)
             sig = ocr_strip_frame(frame, self.legislators, self.officials)
