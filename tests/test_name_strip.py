@@ -1,0 +1,166 @@
+"""v14 姓名條影像新模式測試（mock OCR 訊號，不需影片/tesseract）。"""
+import unittest
+
+from monitor.name_strip import (NameStripTracker, StripSignal, WallAligner,
+                                choose_speaker, clean_strip_text,
+                                fuzzy_match_name, mouth_arbitrate,
+                                parse_wall_clock)
+
+LEGISLATORS = ["洪孟楷", "萬美玲", "邱若華", "林俊憲", "許智傑"]
+OFFICIALS = ["林宜敬", "黃雅萍"]
+
+
+def feed(tracker, left, right, t0=0, n=21, wall0=36000.0):
+    for i in range(n):
+        t = t0 + i * 3
+        tracker.sample(t)
+    return tracker
+
+
+def make(left="洪孟楷", right="林宜敬", wall=True):
+    def fn(t):
+        return StripSignal(t=t, left=left, right=right,
+                           wall=(36000.0 + t) if wall else None)
+    return NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                            sample_fn=fn)
+
+
+class CleanFuzzyTest(unittest.TestCase):
+    def test_clean_strips_title_and_party(self):
+        self.assertEqual(clean_strip_text("立法委員洪孟楷（國）"), "洪孟楷")
+        self.assertEqual(clean_strip_text("數發部長林宜敬"), "林宜敬")
+
+    def test_fuzzy_partial_ocr(self):
+        # 直式姓名條 OCR 殘字（實測只讀出部分字）
+        self.assertEqual(fuzzy_match_name("孟楷", LEGISLATORS), "洪孟楷")
+        self.assertEqual(fuzzy_match_name("立法委員洪孟楷（國）",
+                                          LEGISLATORS), "洪孟楷")
+        self.assertEqual(fuzzy_match_name("林", OFFICIALS), "林宜敬")
+
+    def test_fuzzy_no_match(self):
+        self.assertEqual(fuzzy_match_name("蜀去閃", LEGISLATORS), "")
+        self.assertEqual(fuzzy_match_name("", LEGISLATORS), "")
+
+
+class WallClockTest(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(parse_wall_clock("11-18-115 09:46:55"),
+                         9 * 3600 + 46 * 60 + 55)
+        self.assertEqual(parse_wall_clock("09:32:23"),
+                         9 * 3600 + 32 * 60 + 23)
+        self.assertIsNone(parse_wall_clock("交通委員會"))
+        self.assertIsNone(parse_wall_clock("25:99:99"))
+
+    def test_aligner_offset_and_degrade(self):
+        a = WallAligner()
+        self.assertTrue(a.degraded(0))
+        # IVOD 時間比 YT 快 1248 秒（剪輯起點差），牆鐘相同
+        a.add(yt_t=100.0, yt_wall=36000.0, ivod_t=1348.0,
+              ivod_wall=36000.0)
+        self.assertFalse(a.degraded(100.0))
+        self.assertEqual(a.offset, 1248.0)
+        self.assertEqual(a.to_ivod(100.0), 1348.0)
+        self.assertEqual(a.to_yt(1348.0), 100.0)
+        # 牆鐘漏讀 >2 分鐘降級
+        self.assertTrue(a.degraded(100.0 + 121))
+
+
+class PairLockTest(unittest.TestCase):
+    def test_confirmed_pair_and_correction(self):
+        tr = feed(make(), "洪孟楷", "林宜敬")
+        q, r, conf_q, conf_r = tr.pair_at(60)
+        self.assertEqual((q, r), ("洪孟楷", "林宜敬"))
+        self.assertEqual((conf_q, conf_r), ("洪孟楷", "林宜敬"))
+        # 唱名誤標許智傑，60 秒持續一致依截圖修正
+        tr.aligner.add(0, 36000.0, 0, 36000.0)
+        member, note = tr.arbitrate_at(60, "許智傑")
+        self.assertEqual(member, "洪孟楷")
+        self.assertIn("依截圖修正", note)
+        self.assertIn("姓名條備詢者：林宜敬", note)
+
+    def test_short_signal_only_flags(self):
+        tr = feed(make(), "邱若華", "林宜敬", n=5)  # 只 12 秒
+        tr.aligner.add(0, 36000.0, 0, 36000.0)
+        member, note = tr.arbitrate_at(12, "許智傑")
+        self.assertEqual(member, "許智傑")
+        self.assertIn("待核對", note)
+
+    def test_boundary_guard(self):
+        seq = ["萬美玲"] * 21 + ["洪孟楷"] * 5
+        calls = iter(seq)
+
+        def fn(t):
+            return StripSignal(t=t, left=next(calls, "洪孟楷"),
+                               right="林宜敬", wall=36000.0 + t)
+        tr = NameStripTracker(legislators=LEGISLATORS,
+                              officials=OFFICIALS, sample_fn=fn)
+        for i in range(26):
+            tr.sample(i * 3)
+        tr.aligner.add(0, 36000.0, 0, 36000.0)
+        # 交界在 t=63，±30 秒保護帶內不修正
+        self.assertTrue(tr.boundary_near(63))
+        member, note = tr.arbitrate_at(66, "萬美玲")
+        self.assertEqual(member, "萬美玲")
+        self.assertIn("保護帶", note)
+
+    def test_wall_degraded_round_only(self):
+        tr = feed(make(wall=False), "洪孟楷", "林宜敬")
+        member, note = tr.arbitrate_at(60, "許智傑")
+        self.assertEqual(member, "許智傑")  # 未對齊不逐段修正
+        self.assertIn("整輪佐證", note)
+
+
+class ChooseSpeakerTest(unittest.TestCase):
+    def test_handover_to_respondent(self):
+        sp, note = choose_speaker("請副署長說明", "萬美玲", "林宜敬",
+                                  OFFICIALS)
+        self.assertEqual(sp, "林宜敬")
+        self.assertIn("交接", note)
+
+    def test_content_cues(self):
+        sp, _ = choose_speaker("請問部長，這個預算為什麼增加？",
+                               "洪孟楷", "林宜敬")
+        self.assertEqual(sp, "洪孟楷")
+        sp, _ = choose_speaker("謝謝委員，本部已經在處理",
+                               "洪孟楷", "林宜敬")
+        self.assertEqual(sp, "林宜敬")
+
+    def test_ambiguous_mouth_arbitration(self):
+        sp, note = choose_speaker("這個部分我們再確認", "洪孟楷",
+                                  "林宜敬", mouth_fn=lambda: "right")
+        self.assertEqual(sp, "林宜敬")
+        self.assertIn("嘴型", note)
+        sp, note = choose_speaker("這個部分我們再確認", "洪孟楷",
+                                  "林宜敬")
+        self.assertEqual(sp, "")
+        self.assertIn("待核對", note)
+
+
+class MouthArbitrateTest(unittest.TestCase):
+    def test_left_mouth_syncs_audio(self):
+        audio = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+        left = [0, 2, 0, 2, 0, 2, 0, 2, 0, 2]
+        right = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        self.assertEqual(mouth_arbitrate(left, right, audio), "left")
+        self.assertEqual(mouth_arbitrate(right, left, audio), "right")
+
+    def test_no_margin_no_judge(self):
+        audio = [0, 1, 0, 1, 0, 1]
+        same = [0, 2, 0, 2, 0, 2]
+        self.assertEqual(mouth_arbitrate(same, same, audio), "")
+        self.assertEqual(mouth_arbitrate([1], [1], [1]), "")
+
+
+class DegradeTest(unittest.TestCase):
+    def test_sample_failure_skips(self):
+        def boom(t):
+            raise RuntimeError("ocr down")
+        tr = NameStripTracker(sample_fn=boom)
+        self.assertIsNotNone(tr.sample(0))
+        self.assertEqual(tr.pair_at(0), ("", "", "", ""))
+        member, _ = tr.arbitrate_at(0, "洪孟楷")
+        self.assertEqual(member, "洪孟楷")
+
+
+if __name__ == "__main__":
+    unittest.main()

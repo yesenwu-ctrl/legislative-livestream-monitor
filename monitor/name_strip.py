@@ -1,0 +1,351 @@
+"""YouTube 國會頻道姓名條輔助辨識（v14 影像新模式）。
+
+來源分工（2026-12-16 使用者裁決）：音源以 IVOD 為主，影像用
+YouTube 輔助。左右直式姓名條是國會頻道 overlay（左：立法委員
+姓名、右：備詢者職稱＋姓名），IVOD 版沒有此訊號。
+
+作法：
+- 固定相對座標裁切左右姓名條，每 3 秒 OCR 一格（即抽即丟，
+  只留訊號流）；名冊模糊比對＋多格投票。
+- 衝突仲裁沿用連續截圖取證：60 秒持續一致（≥16 格、≥90%、
+  首末間隔 ≥54 秒）依截圖，否則標【待核對】。
+- 牆鐘對齊：同格 OCR 底部牆鐘時間戳對齊 IVOD 音源；IVOD
+  牆鐘每 10 分鐘重校漂移；輪次交界 ±30 秒保護帶內不做逐段
+  歸屬修正；牆鐘漏讀 >2 分鐘降級為整輪佐證並明示。
+- 整輪鎖定質詢者/備詢者一對名字，段落歸屬二選一（交接語＋
+  內容判讀）；判不出的疑難段才逐幀嘴型仲裁（介面先行，
+  本機 Apple Vision/MediaPipe 實測後接，mock 可測）。
+- 平行執行不擋 ASR（背景執行緒取樣）；降級一律 stderr 明示，
+  不靜默失敗。OCR 引擎：本機 Apple Vision 優先（介面預留），
+  tesseract chi_tra 備援——實測 tesseract 對直式堆疊字命中率
+  低，單格不可靠，須靠模糊比對＋投票。
+"""
+from __future__ import annotations
+
+import difflib
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .screen_tracker import (CONFIRM_MIN_RATIO, CONFIRM_MIN_READS,
+                             CONFIRM_MIN_SPAN, CONFIRM_WINDOW, arbitrate,
+                             detect_handover)
+
+LEFT_STRIP = (0.030, 0.18, 0.145, 0.78)
+RIGHT_STRIP = (0.875, 0.21, 0.985, 0.80)
+WALL_CLOCK_BOX = (0.42, 0.90, 0.85, 1.00)
+BOUNDARY_GUARD = 30.0
+WALL_RECALIBRATE = 600.0
+WALL_DEGRADE_AFTER = 120.0
+
+_TITLES = ("立法委員", "委員", "數發部長", "部長", "副部長", "次長",
+           "署長", "副署長", "司長", "副司長", "局長", "副局長",
+           "主任", "主席")
+
+
+def clean_strip_text(text: str) -> str:
+    s = re.sub(r"[（(][^）)]*[）)]", "", text or "")
+    for title in _TITLES:
+        s = s.replace(title, "")
+    return re.sub(r"[^一-鿿]", "", s)
+
+
+def fuzzy_match_name(text: str, names: list[str],
+                     threshold: float = 0.5) -> str:
+    cand = clean_strip_text(text)
+    if not cand or not names:
+        return ""
+    best, best_score = "", 0.0
+    for name in names:
+        if cand == name:
+            return name
+        score = difflib.SequenceMatcher(None, cand, name).ratio()
+        hits = sum(1 for ch in cand if ch in name)
+        if hits:
+            score = max(score, hits / max(len(name), len(cand)) * 0.9)
+        if score > best_score:
+            best, best_score = name, score
+    return best if best_score >= threshold else ""
+
+
+_WALL_RE = re.compile(
+    r"(\d{1,2})[-/](\d{1,2})[-/](\d{2,3})\s+"
+    r"(\d{1,2}):(\d{2})(?::(\d{2}))?")
+
+
+def parse_wall_clock(text: str) -> float | None:
+    m = _WALL_RE.search(text or "")
+    if not m:
+        m2 = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", text or "")
+        if not m2:
+            return None
+        h, mi, s = (int(x) for x in m2.groups())
+    else:
+        h, mi = int(m.group(4)), int(m.group(5))
+        s = int(m.group(6) or 0)
+    if h > 23 or mi > 59 or s > 59:
+        return None
+    return h * 3600 + mi * 60 + s
+
+
+@dataclass
+class StripSignal:
+    t: float
+    left: str = ""
+    right: str = ""
+    wall: float | None = None
+    raw_left: str = ""
+    raw_right: str = ""
+
+
+def _confirmed(signals, side, t):
+    reads = [(s.t, getattr(s, side)) for s in signals
+             if getattr(s, side) and t - CONFIRM_WINDOW < s.t <= t]
+    if len(reads) < CONFIRM_MIN_READS:
+        return ""
+    if reads[-1][0] - reads[0][0] < CONFIRM_MIN_SPAN:
+        return ""
+    name, count = Counter(n for _, n in reads).most_common(1)[0]
+    if count / len(reads) < CONFIRM_MIN_RATIO:
+        return ""
+    return name
+
+
+def _smoothed(signals, side, t):
+    recent = [getattr(s, side) for s in signals
+              if getattr(s, side) and s.t <= t][-5:]
+    if not recent:
+        return ""
+    return Counter(recent).most_common(1)[0][0]
+
+
+@dataclass
+class WallAligner:
+    samples: list = field(default_factory=list)
+    last_wall_t: float = -1e18
+    _last_calibrate: float = -1e18
+    offset: float = 0.0
+    calibrated: bool = False
+
+    def add(self, yt_t, yt_wall, ivod_t, ivod_wall):
+        if yt_wall is None or ivod_wall is None:
+            return
+        self.samples.append((yt_t, ivod_t - (yt_t + ivod_wall - yt_wall)))
+        self.last_wall_t = yt_t
+        if yt_t - self._last_calibrate >= WALL_RECALIBRATE or not self.calibrated:
+            recent = sorted(o for _, o in self.samples[-20:])
+            self.offset = recent[len(recent) // 2]
+            self._last_calibrate = yt_t
+            self.calibrated = True
+
+    def degraded(self, yt_t):
+        return (not self.calibrated
+                or yt_t - self.last_wall_t > WALL_DEGRADE_AFTER)
+
+    def to_ivod(self, yt_t):
+        return yt_t + self.offset
+
+    def to_yt(self, ivod_t):
+        return ivod_t - self.offset
+
+
+_QUESTION_CUES = ("請問", "是否", "要求", "希望", "能不能", "可不可以",
+                  "為什麼", "怎麼", "多少", "什麼時候", "請部長", "請署長")
+_ANSWER_CUES = ("謝謝委員", "跟委員報告", "向委員說明", "我們會",
+                "本部", "本署", "目前我們", "已經", "未來會")
+
+
+def choose_speaker(text, questioner, respondent, officials=None,
+                   mouth_fn=None):
+    handover = detect_handover(text, officials)
+    if handover:
+        return (respondent or handover), f"交接語答詢：{handover}"
+    q = sum(c in (text or "") for c in _QUESTION_CUES)
+    a = sum(c in (text or "") for c in _ANSWER_CUES)
+    if q > a and questioner:
+        return questioner, "內容判讀：質詢語氣"
+    if a > q and respondent:
+        return respondent, "內容判讀：答詢語氣"
+    if mouth_fn is not None:
+        side = mouth_fn()
+        if side == "left" and questioner:
+            return questioner, "逐幀嘴型仲裁：左側（質詢者）嘴動"
+        if side == "right" and respondent:
+            return respondent, "逐幀嘴型仲裁：右側（備詢者）嘴動"
+    return "", "【待核對】段落歸屬判不出（質詢/答詢二選一無證據）"
+
+
+def mouth_arbitrate(left_mouth, right_mouth, audio, margin=0.15):
+    def corr(mouth):
+        n = min(len(mouth), len(audio))
+        if n < 5:
+            return 0.0
+        dm = list(mouth[:n])
+        da = list(audio[:n])
+        mm, ma = sum(dm) / len(dm), sum(da) / len(da)
+        num = sum((x - mm) * (y - ma) for x, y in zip(dm, da))
+        den = (sum((x - mm) ** 2 for x in dm)
+               * sum((y - ma) ** 2 for y in da)) ** 0.5
+        return num / den if den else 0.0
+
+    cl, cr = corr(left_mouth), corr(right_mouth)
+    if cl - cr >= margin:
+        return "left"
+    if cr - cl >= margin:
+        return "right"
+    return ""
+
+
+def ocr_strip_frame(frame_path, legislators, officials):
+    from PIL import Image
+    from .screen_id import _ocr
+    try:
+        frame = Image.open(frame_path)
+    except OSError:
+        return StripSignal(t=0.0)
+    w, h = frame.size
+
+    def crop_text(box):
+        x0, y0, x1, y1 = box
+        crop = frame.crop((int(w * x0), int(h * y0),
+                           int(w * x1), int(h * y1)))
+        crop = crop.resize((crop.width * 2, crop.height * 2))
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "strip.png"
+            crop.save(p)
+            return _ocr(p, "chi_tra", psm=5)
+
+    raw_left = crop_text(LEFT_STRIP)
+    raw_right = crop_text(RIGHT_STRIP)
+    wall_text = crop_text(WALL_CLOCK_BOX)
+    return StripSignal(
+        t=0.0,
+        left=fuzzy_match_name(raw_left, legislators),
+        right=fuzzy_match_name(raw_right, officials),
+        wall=parse_wall_clock(wall_text),
+        raw_left=raw_left, raw_right=raw_right)
+
+
+class NameStripTracker:
+    def __init__(self, video="", legislators=None, officials=None,
+                 interval=3.0, sample_fn=None, enabled=True):
+        self.video = video
+        self.legislators = legislators or []
+        self.officials = officials or []
+        self.interval = max(0.5, float(interval))
+        self.signals = []
+        self.aligner = WallAligner()
+        self._last_sample = -1e18
+        self.enabled = enabled
+        self.disabled_reason = ""
+        self._thread = None
+        self._stop = threading.Event()
+        if sample_fn is not None:
+            self._sample_fn = sample_fn
+        else:
+            self._sample_fn = self._default_sample
+            if enabled:
+                missing = [t for t in ("ffmpeg", "tesseract")
+                           if not shutil.which(t)]
+                if missing:
+                    self.enabled = False
+                    self.disabled_reason = (
+                        "缺少 " + "/".join(missing) +
+                        "（本機安裝：brew install tesseract tesseract-lang；"
+                        "Apple Vision 優先）")
+        if not self.enabled and self.disabled_reason:
+            print(f"[姓名條辨識] 已停用：{self.disabled_reason}",
+                  file=sys.stderr)
+
+    def _default_sample(self, t):
+        from .screen_id import grab_frame
+        with tempfile.TemporaryDirectory() as tmp:
+            frame = Path(tmp) / "frame.jpg"
+            if not grab_frame(self.video, t, frame):
+                return StripSignal(t=t)
+            sig = ocr_strip_frame(frame, self.legislators, self.officials)
+            sig.t = t
+            return sig
+
+    def sample(self, t):
+        if not self.enabled:
+            return None
+        if t - self._last_sample < self.interval:
+            return self.signals[-1] if self.signals else None
+        self._last_sample = t
+        try:
+            raw = self._sample_fn(t)
+        except Exception as exc:
+            print(f"[姓名條辨識] t={t:.0f}s 辨識失敗，跳過：{exc!r}",
+                  file=sys.stderr)
+            raw = StripSignal(t=t)
+        if isinstance(raw, dict):
+            sig = StripSignal(t=t, **raw)
+        elif isinstance(raw, (tuple, list)):
+            sig = StripSignal(t=t, left=raw[0] if len(raw) > 0 else "",
+                              right=raw[1] if len(raw) > 1 else "",
+                              wall=raw[2] if len(raw) > 2 else None)
+        else:
+            sig = raw
+            sig.t = t
+        self.signals.append(sig)
+        return sig
+
+    def start_background(self, start_t=0.0):
+        if not self.enabled or self._thread is not None:
+            return
+        t0 = time.monotonic()
+
+        def run():
+            while not self._stop.is_set():
+                self.sample(start_t + (time.monotonic() - t0))
+                self._stop.wait(self.interval)
+
+        self._thread = threading.Thread(target=run, daemon=True,
+                                        name="name-strip")
+        self._thread.start()
+
+    def stop_background(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+            self._thread = None
+
+    def pair_at(self, t):
+        return (_smoothed(self.signals, "left", t),
+                _smoothed(self.signals, "right", t),
+                _confirmed(self.signals, "left", t),
+                _confirmed(self.signals, "right", t))
+
+    def boundary_near(self, t):
+        changes = []
+        prev = ""
+        for s in self.signals:
+            if s.left and prev and s.left != prev:
+                changes.append(s.t)
+            if s.left:
+                prev = s.left
+        return any(abs(t - c) <= BOUNDARY_GUARD for c in changes)
+
+    def arbitrate_at(self, t, voice_member, text=""):
+        yt_t = self.aligner.to_yt(t)
+        self.sample(yt_t)
+        questioner, respondent, conf_q, _conf_r = self.pair_at(yt_t)
+        notes = []
+        if respondent:
+            notes.append(f"姓名條備詢者：{respondent}")
+        if self.aligner.degraded(yt_t) and self.signals:
+            member, note = arbitrate(voice_member, questioner, "")
+            notes.append("牆鐘未對齊，姓名條僅作整輪佐證")
+            return member, "；".join(x for x in [note, *notes] if x)
+        if self.boundary_near(yt_t):
+            notes.append("輪次交界保護帶，不做逐段歸屬修正")
+            return voice_member, "；".join(notes)
+        member, note = arbitrate(voice_member, questioner, conf_q)
+        return member, "；".join(x for x in [note, *notes] if x)

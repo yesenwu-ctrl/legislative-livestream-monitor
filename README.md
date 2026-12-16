@@ -3,7 +3,7 @@
 把立法院委員會的直播／重播，轉成可追蹤的質詢紀錄：**即時通報 → 會後摘要 → 核對與管考**，
 並把每一則提醒連回 YouTube 的正確時間點。
 
-- 目前版本：**v13（校正詞典 93 條＋產出前核對規格＋dryrun 修復規格；2 分鐘從委員整段質詢結束起算、最低標準越快越好；含 Gemini Flash 即時摘錄、關閉 thinking、數發部即時通報、簡繁表修正）**，程式在 `monitor/`，測試 218 個
+- 目前版本：**v14（策略定案迭代一為底＋姓名條鎖定＋IVOD 發言名單＋AI 仲裁標記；ASR 本機 Breeze-ASR-25 優先、Qwen3-ASR-zh-TW 備援；詳 docs/specs/STRATEGY-ITERATION1-20261216.md）**，程式在 `monitor/`
 - 最近驗證場次：**115/11/09 交通委員會第 5 次會議**（YouTube `4cwq3yZgcSU`）、**115/11/18 第 7 次會議**（`UzvrEwwLUCk`）
 - 通報通道：**Google Chat（主，待 webhook 啟用）＋ LINE 群組「立院直播通報」（輔）**
 - 原則：原文逐字稿是證據、不可改；數字／期限／人名不得被摘要改寫；內部判斷（應分派、應做什麼）只進 Google Chat，不進 LINE
@@ -211,3 +211,52 @@ cp .env.example .env && chmod 600 .env # 只放 LINE_USER_ID / LINE_GROUP_ID
 | `docs/reports/判讀報告-跨模型-20261214.md` | 3 模型盲判 25 項缺陷 |
 | `docs/reports/驗收-V3…`、`驗收-V4…`、`修正-V4…` | 各輪回歸驗收 |
 | `docs/reports/程式使用說明-v8.md` | 程式層使用說明（v8 版，含舊旗標） |
+
+## 影像截圖輔助辨識（screen_tracker）
+
+`--file`/`--url` 有影片來源時預設啟用（`--no-screen-id` 關閉，
+`--screen-interval` 調間隔，預設 3 秒）：每間隔抽影格 OCR 發言登記表
+紅底列（`monitor/screen_id.py`），多數決平滑後與主席唱名仲裁——
+一致標畫面佐證、唱名缺失由畫面補位；衝突時連續截圖取證：畫面
+訊號在 1 分鐘內持續一致（60 秒窗內成功讀取 ≥16 格、同一委員佔
+≥90%、首末間隔 ≥54 秒；OCR 空讀不計分母）則依截圖修正歸屬並
+記錄「唱名X→畫面Y」，未達持續一致才標【待核對】記錄兩方證據。答詢者第一版以交接語（「請副署長說明」）+官員名冊辨識；
+畫面官員名牌辨識為第二階段，待本機影格驗證名牌位置（未完成）。
+本機相依：`brew install tesseract tesseract-lang`（含 chi_tra）與 ffmpeg；
+缺相依或 OCR 失敗時自動停用並在 stderr 明示，行為與未啟用相同。
+
+## v14 影像新模式：YouTube 姓名條（name_strip）
+
+來源分工：音源以 IVOD 為主、影像用 YouTube 國會頻道輔助（左右
+直式姓名條是國會頻道 overlay，IVOD 版沒有）。`--screen-video <YT
+直播/回放>` 啟用：固定座標裁切左（質詢者）右（備詢者）姓名條，
+每 3 秒 OCR 一格（即抽即丟、背景平行不擋 ASR），名冊模糊比對＋
+多格投票，60 秒持續一致依截圖（門檻同上）。同格 OCR 底部牆鐘
+時間戳對齊 IVOD 音源（IVOD 牆鐘每 10 分鐘重校漂移，輪次交界
+±30 秒保護帶不做逐段修正，牆鐘漏讀 >2 分鐘降級整輪佐證並明示）。
+整輪鎖定質詢者/備詢者一對名字，段落歸屬二選一（交接語＋內容
+判讀）；判不出的疑難段逐幀嘴型仲裁（介面先行，本機 Apple
+Vision/MediaPipe 實測後接）。OCR 本機 Apple Vision 優先，
+tesseract chi_tra 備援（實測直式堆疊字命中率低，單格不可靠）。
+
+## IVOD 來源依據與發言名單主訊號（ivod_speech，直播限定）
+
+來源：https://ivod.ly.gov.tw/index（2026-12-16 查證）。
+最新實況 `/Live`、會議預報 `/Forecast`、會議隨選 `/Demand`
+（以委員查詢＝委員發言片段含發言起訖時間、以主辦單位查詢、
+進階查詢；完整影片頁含公報連結、會議相關資料、發言紀錄）。
+單一會議頁 `/Live/Single/{comtid}/{meetid}/live/{HH:MM}` 有
+「會議狀態及發言名單（每分鐘更新一次）」：會議狀態、發言名單
+（發言中/發言完畢/不在場）、出席/列席委員發言時間。
+取得方式：頁面 JS 每 60 秒 POST `/Live/Status`
+（comtid/order/meetid/mettyp＋CSRF，值取自頁面
+`setStatusParm`）回 JSON `speech:[{order_,ch_nam,stausa}]`
+（3=發言中、2=發言完畢、1=待發言、0=不在場）與
+`menu:[{status,speech_time,guest_speech_time,...}]`；
+委員會清單 POST `/Live/FetchCommInfo` 回 HTML fragment。
+精度：每分鐘更新，輪次交界誤差最長約 60 秒，交界 ±60 秒
+保護帶內不單獨修正。仲裁優先序：IVOD 發言名單（質詢者
+主訊號）> YT 姓名條 60 秒持續一致 > 主席唱名；備詢者靠
+YT 姓名條右側＋交接語。回放無此即時資料，降級姓名條/唱名
+並明示。介面：`monitor/ivod_speech.py`（mock 測試見
+`tests/test_ivod_speech.py`）。

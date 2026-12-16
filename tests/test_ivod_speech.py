@@ -1,0 +1,84 @@
+"""IVOD 發言名單介面測試（mock /Live/Status 回應，直播限定）。"""
+import unittest
+
+from monitor.ivod_speech import (IvodSpeechClient, arbitrate_priority,
+                                 parse_set_status_parm,
+                                 parse_status_response)
+
+SAMPLE = {
+    "speech": [
+        {"order_": "0001", "ch_nam": "萬美玲", "stausa": "2"},
+        {"order_": "0002", "ch_nam": "洪孟楷", "stausa": "3"},
+        {"order_": "0003", "ch_nam": "陳清龍", "stausa": "1"},
+        {"order_": "0004", "ch_nam": "游顥", "stausa": "0"},
+    ],
+    "menu": [{"meetid": "22155", "status": "質詢(10：30截止登記)",
+              "speech_time": "4", "extend_time": "2",
+              "guest_speech_time": "3", "guest_extend_time": "1"}],
+}
+
+
+class ParseTest(unittest.TestCase):
+    def test_parse_speaking_and_status(self):
+        sl = parse_status_response(SAMPLE, meetid="22155")
+        self.assertEqual(sl.speaking, "洪孟楷")
+        self.assertEqual(sl.next_up, "陳清龍")
+        self.assertIn("質詢", sl.meet_status)
+        self.assertEqual(sl.speech_time, "4")
+
+    def test_parse_set_status_parm(self):
+        html = ('<meta name="csrf-token" content="tok123" />'
+                'setStatusParm("9", "8","22155","16_9","B")')
+        p = parse_set_status_parm(html)
+        self.assertEqual(p["comtid"], "9")
+        self.assertEqual(p["meetid"], "22155")
+        self.assertEqual(p["mettyp"], "B")
+
+
+class ClientTest(unittest.TestCase):
+    def test_poll_history_and_boundary(self):
+        seq = iter([
+            {"speech": [{"order_": "1", "ch_nam": "萬美玲",
+                         "stausa": "3"}], "menu": []},
+            {"speech": [{"order_": "2", "ch_nam": "洪孟楷",
+                         "stausa": "3"}], "menu": []},
+        ])
+        client = IvodSpeechClient(params={"meetid": "1"},
+                                  fetch_fn=lambda p: next(seq))
+        client.poll(0)
+        client.poll(300)
+        self.assertEqual(client.speaking_at(100), "萬美玲")
+        self.assertEqual(client.speaking_at(400), "洪孟楷")
+        self.assertTrue(client.boundary_near(330))
+        self.assertFalse(client.boundary_near(500))
+
+    def test_poll_failure_keeps_latest(self):
+        def boom(p):
+            raise RuntimeError("net down")
+        client = IvodSpeechClient(fetch_fn=boom)
+        self.assertIsNone(client.poll(0))
+
+
+class PriorityTest(unittest.TestCase):
+    def test_ivod_wins_over_voice(self):
+        member, note = arbitrate_priority("邱若華", "", "許智傑")
+        self.assertEqual(member, "邱若華")
+        self.assertIn("IVOD發言名單修正", note)
+
+    def test_strip_wins_when_no_ivod(self):
+        member, _ = arbitrate_priority("", "邱若華", "許智傑")
+        self.assertEqual(member, "邱若華")
+
+    def test_boundary_ivod_not_alone(self):
+        member, note = arbitrate_priority("洪孟楷", "", "萬美玲",
+                                          boundary=True)
+        self.assertEqual(member, "萬美玲")
+        self.assertIn("待核對", note)
+
+    def test_voice_fallback(self):
+        member, note = arbitrate_priority("", "", "洪孟楷")
+        self.assertEqual((member, note), ("洪孟楷", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

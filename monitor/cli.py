@@ -106,6 +106,19 @@ def build_parser() -> argparse.ArgumentParser:
                       help="本月推播達此則數時提醒（免費額度 200）")
     line.add_argument("--line-endpoint", default=None,
                       help="覆寫 push endpoint（測試用 mock server）")
+    p.add_argument("--screen-id", dest="screen_id", action="store_true",
+                   default=True,
+                   help="影像截圖輔助辨識質詢者（預設開；--file/--url 有"
+                        "影片來源時每 3 秒 OCR 發言登記表紅底列，與唱名"
+                        "仲裁，衝突標待核對。需 ffmpeg+tesseract chi_tra）")
+    p.add_argument("--no-screen-id", dest="screen_id", action="store_false",
+                   help="關閉影像截圖輔助辨識")
+    p.add_argument("--screen-interval", type=float, default=3.0,
+                   help="畫面截圖辨識間隔秒數（預設 3）")
+    p.add_argument("--screen-video", default=None,
+                   help="影像輔助來源（YouTube 國會頻道直播/回放；音源"
+                        "IVOD 為主、影像 YT 輔助。給定時改讀左右姓名條"
+                        "+牆鐘對齊，未給定用主來源登記表紅格）")
     p.add_argument("--punctuate", action="store_true",
                    help="提醒段落顯示前用 LLM 只加標點（約 1–3 秒/則；"
                         "改字就退回原文+句號。原文 DB 不變）")
@@ -233,6 +246,22 @@ def main(argv: list[str] | None = None) -> int:
                       else pcm_chunks_from_file(args.file,
                                                 realtime=args.realtime,
                                                 start_seconds=args.start_seconds))
+            screen_tracker = None
+            if args.screen_id and args.screen_video:
+                # v14 影像新模式：YT 左右姓名條＋牆鐘對齊 IVOD 音源
+                from .name_strip import NameStripTracker
+                screen_tracker = NameStripTracker(
+                    args.screen_video,
+                    legislators=(getattr(roster, "committee_members", None)
+                                 or getattr(roster, "all_members", None)
+                                 or []),
+                    officials=getattr(roster, "officials", None) or [],
+                    interval=args.screen_interval)
+            elif args.screen_id:
+                from .screen_tracker import ScreenTracker
+                screen_tracker = ScreenTracker(
+                    args.file or args.url, roster=roster,
+                    interval=args.screen_interval)
             stats = run_pipeline(
                 chunks, keywords=keywords, store=store,
                 session_id=session_id,
@@ -248,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
                 followup_seconds=args.followup_seconds,
                 structured=args.structured,
                 punctuate=args.punctuate,
+                screen_tracker=screen_tracker,
             )
     except KeyboardInterrupt:
         print("\n已停止。")

@@ -382,6 +382,7 @@ def run_pipeline(
     followup_seconds: float = 120.0,
     structured: bool = True,
     punctuate: bool = False,
+    screen_tracker=None,
 ) -> dict[str, int]:
     notifier = notifier or ConsoleNotifier()
     deduper = AlertDeduper()
@@ -450,6 +451,28 @@ def run_pipeline(
         else:
             fields = {"member": speakers.member, "request": "",
                       "deadline": "", "summary": ""}
+        # 影像截圖輔助辨識：畫面名牌與唱名仲裁（衝突連續截圖取證，
+        # 1 分鐘持續一致依截圖修正，否則標待核對）
+        fields["screen_note"] = ""
+        if screen_tracker is not None:
+            from .screen_tracker import detect_handover
+            try:
+                member, note = screen_tracker.arbitrate_at(
+                    segment.start, fields.get("member") or "", text)
+            except TypeError:
+                member, note = screen_tracker.arbitrate_at(
+                    segment.start, fields.get("member") or "")
+            fields["member"] = member
+            fields["screen_note"] = note
+            if "待核對" in note or "依截圖修正" in note:
+                print(f"[畫面辨識] {note}（t={segment.start:.0f}s）",
+                      file=__import__("sys").stderr)
+            handover = detect_handover(
+                text, getattr(roster, "officials", None))
+            if handover:
+                fields["screen_note"] = (
+                    fields["screen_note"] +
+                    f" 答詢交接：{handover}").strip()
         if (pending and text and is_official(text)
                 and (fields.get("member") or "") == pending.get("member", "")):
             from .extract import summarize as _sum
@@ -497,7 +520,7 @@ def run_pipeline(
                                        member=fields["member"] or None,
                                        request=fields["request"] or None,
                                        deadline=fields["deadline"] or None,
-                                       summary=fields.get("summary") or None)
+                                       summary=((fields.get("summary") or "") + (" " + fields["screen_note"] if fields.get("screen_note") else "")).strip() or None)
             context = " ".join(recent_display[-3:]) or display
             structured_out = _structured(context, match.all_hits, structured)
             if structured_out:
