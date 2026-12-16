@@ -107,12 +107,40 @@ class AlertFormatTests(unittest.TestCase):
     def test_no_gemini_key_skips_cloud(self):
         env = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
         with patch.dict(os.environ, env, clear=True), \
+                patch.object(alert_format, "load_gemini_api_key",
+                             return_value=""), \
                 patch.object(alert_format.urllib.request, "urlopen",
                              side_effect=AssertionError("network called")), \
                 patch.object(alert_format, "llm_structure", return_value=None):
             out = alert_format.structure("91APP公告480萬消費者受影響", ["91APP"])
         self.assertTrue(out["fallback"])
         self.assertEqual(out["source"], "rule")
+
+    def test_gemini_key_env_priority_and_clean(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "  <test-key>  "}):
+            self.assertEqual(alert_format.load_gemini_api_key(), "test-key")
+
+    def test_gemini_key_falls_back_to_keychain(self):
+        class FakeOut:
+            returncode = 0
+            stdout = "kc-key-123\n"
+        env = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(alert_format.subprocess, "run",
+                             return_value=FakeOut()):
+            self.assertEqual(alert_format.load_gemini_api_key(), "kc-key-123")
+
+    def test_missing_key_warns_once(self):
+        import io
+        from contextlib import redirect_stderr
+        alert_format._warned_no_key = False
+        with patch.object(alert_format, "load_gemini_api_key", return_value=""):
+            buf = io.StringIO()
+            with redirect_stderr(buf):
+                self.assertIsNone(alert_format.gemini_structure("x"))
+                self.assertIsNone(alert_format.gemini_structure("y"))
+        self.assertIn("GEMINI_API_KEY 未設定", buf.getvalue())
+        self.assertEqual(buf.getvalue().count("GEMINI_API_KEY 未設定"), 1)
 
 if __name__ == "__main__":
     unittest.main()

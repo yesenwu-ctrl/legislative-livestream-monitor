@@ -38,6 +38,7 @@ brew install ffmpeg                    # 音訊解碼
 security add-generic-password -s pi-line-channel-token  -a "$USER" -w '<LINE token>'
 security add-generic-password -s pi-line-channel-secret -a "$USER" -w '<LINE secret>'
 security add-generic-password -s gchat-webhook-url      -a "$USER" -w '<Google Chat webhook>'
+security add-generic-password -s gemini-api-key         -a "$USER" -w '<Google AI Studio key>'  # 即時摘錄首選（Gemini Flash）
 cp .env.example .env && chmod 600 .env # 只放 LINE_USER_ID / LINE_GROUP_ID
 # 3) 測試
 .venv/bin/python -m unittest discover -s tests

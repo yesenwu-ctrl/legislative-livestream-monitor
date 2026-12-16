@@ -6,8 +6,41 @@ API key，環境變數 GEMINI_API_KEY，本機由 Keychain 注入，不寫死、
 再失敗退回規則式摘錄並標 fallback。內部判斷不走雲端。
 """
 from __future__ import annotations
-import json, os, urllib.request
+import json, os, subprocess, sys, urllib.request
 from .extract import excerpt
+
+GEMINI_KEYCHAIN_SERVICE = "gemini-api-key"
+_warned_no_key = False
+
+
+def _clean_key(key: str) -> str:
+    """去空白與外層引號/角括號（貼 Keychain 指令時常把 < > 一起存進來）。"""
+    k = (key or "").strip()
+    while len(k) >= 2 and ((k[0] == "<" and k[-1] == ">")
+                           or (k[0] == '"' and k[-1] == '"')
+                           or (k[0] == "'" and k[-1] == "'")):
+        k = k[1:-1].strip()
+    return k
+
+
+def load_gemini_api_key(service: str = GEMINI_KEYCHAIN_SERVICE) -> str:
+    """GEMINI_API_KEY 環境變數優先；沒有就從 macOS Keychain（gemini-api-key）讀。
+
+    Keychain 指令：
+      security add-generic-password -s gemini-api-key -a "$USER" -w '<key>'
+    """
+    key = _clean_key(os.environ.get("GEMINI_API_KEY") or "")
+    if key:
+        return key
+    try:
+        out = subprocess.run(
+            ["security", "find-generic-password", "-s", service, "-w"],
+            capture_output=True, text=True, timeout=10, errors="replace")
+        if out.returncode == 0:
+            return _clean_key(out.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/generate")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-mlx")
@@ -26,8 +59,16 @@ PROMPT = (
 
 def gemini_structure(text, timeout=60):
     """Gemini Flash structured excerpt. No key -> None (fall back)."""
-    api_key = os.environ.get("GEMINI_API_KEY")
+    global _warned_no_key
+    api_key = load_gemini_api_key()
     if not api_key:
+        if not _warned_no_key:
+            _warned_no_key = True
+            print("[警告] GEMINI_API_KEY 未設定（環境變數與 Keychain "
+                  f"{GEMINI_KEYCHAIN_SERVICE} 皆無）→ 即時摘錄退回本機 "
+                  "Ollama／規則式。設定方式：security add-generic-password "
+                  f"-s {GEMINI_KEYCHAIN_SERVICE} -a \"$USER\" -w '<key>'",
+                  file=sys.stderr)
         return None
     payload = json.dumps({
         "contents": [{"parts": [{"text": PROMPT + text[:8000]}]}],
