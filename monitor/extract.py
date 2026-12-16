@@ -270,7 +270,7 @@ class SpeakerTracker:
         self.turn_event = None
         if not text:
             return self.member
-        norm = text.replace("召集委員", "委員")
+        norm = text.replace("召集委員", "委員").replace("召委", "委員")
         if re.search(r"委員\S{0,6}(不在|請假|缺席)", norm):
             self.member = ""
             self.turn_member = ""

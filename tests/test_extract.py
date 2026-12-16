@@ -204,6 +204,25 @@ class TurnTimelineTests(unittest.TestCase):
         self.assertEqual(st.just_thanked, "萬美玲")
 
 
+class ChairSynonymTests(unittest.TestCase):
+    """使用者 2026-12-16：召委＝召集委員（校正表統一詞形＋tracker 視為委員）。"""
+
+    def test_corrections_unify_zhaowei(self):
+        from monitor.keywords import apply_corrections, load_keywords
+        kw = load_keywords(Path(__file__).parent.parent / "keywords.yaml")
+        for wrong in ("趙偉", "兆委", "召委", "招委"):
+            self.assertEqual(apply_corrections(wrong, kw.corrections),
+                             "召集委員", wrong)
+        self.assertEqual(apply_corrections("召集委員", kw.corrections),
+                         "召集委員")
+
+    def test_tracker_handles_invite_with_zhaowei(self):
+        roster = NameRoster(["邱若華"], ["邱若華"])
+        st = SpeakerTracker(roster)
+        self.assertEqual(st.update("我們接下來請邱若華召委發言"), "主席")
+        self.assertEqual((st.turn_member, st.turn_event), ("邱若華", "start"))
+
+
 class GazetteCorrectionTests(unittest.TestCase):
     """2026-12-15 公報比對（transcript-20261118-perfect.md）新增的校正/詞條。"""
 

@@ -416,7 +416,7 @@ class CorrectionTests(unittest.TestCase):
                          "詢答時歲出與歲出")
         self.assertEqual(apply_corrections("趙偉主持，耀生計畫資訊率",
                                            KW.corrections),
-                         "召委主持，躍升計畫執行率")
+                         "召集委員主持，躍升計畫執行率")
 
     def test_corrected_agency_name_matches_tier1(self):
         m = match_text("素禪署預算凍結", KW)
