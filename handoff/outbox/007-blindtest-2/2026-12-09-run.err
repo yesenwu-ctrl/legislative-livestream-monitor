@@ -1,0 +1,81 @@
+/Users/wusen/Desktop/立法院直播專案/.venv/lib/python3.12/site-packages/torch/jit/_serialization.py:176: FutureWarning: `torch.jit.load` is deprecated. Please switch to `torch.export`.
+  warnings.warn(
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #1 [26:06] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #2 [26:46] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #3 [32:03] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #4 [32:25] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] Ollama 失敗：TimeoutError: timed out（model=qwen3.5:9b-mlx）
+[LLM] 摘錄來源：rule（Gemini／Ollama 皆失敗，退回規則式）
+[LLM] 提醒 #5 [32:47] 摘錄來源：rule
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #6 [39:29] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #7 [41:31] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #8 [42:36] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #9 [44:39] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #10 [46:17] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #11 [49:18] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #12 [52:02] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #13 [52:33] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #14 [53:03] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #15 [53:15] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #16 [01:00:18] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #17 [01:02:12] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #18 [01:06:29] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #19 [01:08:27] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #20 [01:09:14] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #21 [01:10:01] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #22 [01:10:52] 摘錄來源：ollama
+[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama
+[LLM] 摘錄來源：ollama
+[LLM] 提醒 #23 [01:21:27] 摘錄來源：ollama
+[aost#0:0/pcm_f32le @ 0x8a6c94000] Error submitting a packet to the muxer: Broken pipe
+    Last message repeated 1 times
+[out#0/f32le @ 0x8a7040180] Error muxing a packet
+[out#0/f32le @ 0x8a7040180] Task finished with error code: -32 (Broken pipe)
+[out#0/f32le @ 0x8a7040180] Terminating thread with return code -32 (Broken pipe)
+[out#0/f32le @ 0x8a7040180] Error writing trailer: Broken pipe
+[out#0/f32le @ 0x8a7040180] Error closing file: Broken pipe
+/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '

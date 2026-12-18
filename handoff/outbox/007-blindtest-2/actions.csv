@@ -1,0 +1,17 @@
+action,start_ms,end_ms,started_at,ended_at,detail
+task_start_and_baseline,1797610355375,1797610571958,2026-12-19T00:12:35.375+08:00,2026-12-19T00:16:11.958+08:00,record HEAD 9a76590 / config hashes / worktree clean
+ivod_meeting_list_fetch,1797610571958,1797610575000,2026-12-19T00:16:11.958+08:00,2026-12-19T00:16:15.000+08:00,"IVOD Demand ListCommittee/ListVideo/9/2026-{11-09,11-11,12-09}"
+ivod_vod_metadata_fetch,1797610571958,1797610575000,2026-12-19T00:16:11.958+08:00,2026-12-19T00:16:15.000+08:00,"Play/Full/300K/{17811,17821,17889} m3u8 + wall-clock start"
+youtube_metadata_search,1797610580000,1797610600000,2026-12-19T00:16:20.000+08:00,2026-12-19T00:16:40.000+08:00,yt-dlp ytsearch metadata; IDs 4cwq3yZgcSU/_d3_jw1UJis/6MTR36LPKf4
+youtube_video_download,1797610600000,1797610742419,2026-12-19T00:16:40.000+08:00,2026-12-19T00:19:02.419+08:00,yt-dlp bestvideo<=720 merged mp4; data/video/blindtest2/
+ivod_audio_download,1797610600000,1797611922530,2026-12-19T00:16:40.000+08:00,2026-12-19T00:38:42.530+08:00,HLS chunk parallel download + ffmpeg concat; data/audio/blindtest2/*-ivod-full.m4a
+name_strip_ocr_benchmark_and_wall_check,1797611160000,1797611990000,2026-12-19T00:26:00.000+08:00,2026-12-19T00:39:50.000+08:00,sample frames; confirmed name strip/wall OCR behavior; documented anomalies
+run_2026-12-09_start,1797612029656,,2026-12-19T00:40:29.656+08:00,,production path --screen-video --audio-wall-start 08:36:26 --committee 交通委員會
+run_2026-11-09_attempt1_start,1797612029656,1797612200000,2026-12-19T00:40:29.656+08:00,2026-12-19T00:43:20.000+08:00,stopped: wall OCR None caused repeated frame-0 OCR (production main-code bug)
+run_2026-11-11_attempt1_start,1797612029656,1797612200000,2026-12-19T00:40:29.656+08:00,2026-12-19T00:43:20.000+08:00,stopped: same repeated frame-0 OCR
+run_2026-11-09_attempt2_start,1797612215000,,2026-12-19T00:43:35.000+08:00,,production path with --screen-offset -1570 fallback alignment (documented degradation)
+run_2026-11-11_attempt2_start,1797612215000,,2026-12-19T00:43:35.000+08:00,,production path with --screen-offset -1284 fallback alignment (documented degradation)
+outbox_draft_write_and_commit,1797612244343,1797612244343,2026-12-19T00:44:04.343+08:00,2026-12-19T00:44:04.343+08:00,draft report/baseline/actions/config snapshot committed on task branch
+outbox_finalize_and_commit,1797613818864,1797613818864,2026-12-19T01:10:18.864+08:00,2026-12-19T01:10:18.864+08:00,"final report/cards/timing/metrics written; partial 12/09 (507 segs/40 cards, audio 8055.6/8671.9s=92.9%), 11/09 & 11/11 incomplete"
+run_2026-12-09_part1_start_end,1797612029656,1797613046000,2026-12-19T00:40:29.656+08:00,2026-12-19T00:57:26.000+08:00,part1 media 0-4910s; stopped on ASR hang; 245 segs/23 alerts
+run_2026-12-09_part2_start_end,1797611755000,1797613787918,2026-12-19T00:35:55.000+08:00,2026-12-19T01:09:47.918+08:00,resumed at media 4910s; 262 segs/17 alerts; stopped on ASR hang at media 8055.6s (93%)

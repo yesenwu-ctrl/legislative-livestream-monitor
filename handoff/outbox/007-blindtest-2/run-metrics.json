@@ -1,0 +1,105 @@
+{
+  "2026-12-09": {
+    "completed": true,
+    "segments": 507,
+    "alerts": 40,
+    "unrecognized": 5,
+    "unrecognized_rate": 0.125,
+    "chair_cards": 25,
+    "named_cards": 10,
+    "member_counts": {
+      "主席": 25,
+      "陳清龍": 1,
+      "魯明哲": 4,
+      "委員（未辨識）": 5,
+      "許智傑": 3,
+      "徐富癸": 2
+    },
+    "one_person_one_card": {
+      "distinct_labels": 6,
+      "max_cards_per_label": 25,
+      "labels_with_gt1": 5,
+      "counts": {
+        "主席": 25,
+        "陳清龍": 1,
+        "魯明哲": 4,
+        "委員（未辨識）": 5,
+        "許智傑": 3,
+        "徐富癸": 2
+      }
+    },
+    "run_start_ms": 1797612029777,
+    "run_end_ms": 1797613787918,
+    "run_started_at": "2026-12-19T00:40:29.777+08:00",
+    "run_ended_at": "2026-12-19T01:09:47.918+08:00",
+    "duration_ms": 1758141,
+    "timing_rows": 4005,
+    "segment_timing_complete": 507,
+    "segment_timing_complete_pct": 100.0,
+    "action_counts": {
+      "run_start": 1,
+      "screen_sample": 2908,
+      "asr": 507,
+      "persist_segment": 507,
+      "persist_alert": 40,
+      "notify": 40,
+      "run_resume_start": 1,
+      "run_end": 1
+    },
+    "asr_duration_ms": {
+      "count": 507,
+      "mean": 1149.2,
+      "median": 838,
+      "max": 21708,
+      "sum": 582647
+    },
+    "screen": {
+      "samples": 2908,
+      "wall_reads": 2,
+      "left_hits": 0,
+      "right_hits": 0,
+      "left_names": {},
+      "wall_samples": [
+        [
+          3.0,
+          21466
+        ],
+        [
+          3.0,
+          21466
+        ]
+      ]
+    },
+    "audio_len_sec": 8671.893,
+    "replay_speed_overall_x": 4.93,
+    "audio_wall_start": "08:36:26",
+    "offset": null,
+    "resume_shift_sec": 4910.0
+  },
+  "2026-11-09": {
+    "completed": false,
+    "segments": 0,
+    "alerts": 0,
+    "actions": {
+      "run_start": 1,
+      "screen_sample": 98
+    },
+    "run_start_ms": 1797612213000,
+    "run_end_ms": null,
+    "last_action": "screen_sample",
+    "last_action_at": "2026-12-19T00:45:03.913+08:00"
+  },
+  "2026-11-11": {
+    "completed": false,
+    "segments": 0,
+    "alerts": 0,
+    "actions": {
+      "run_start": 1,
+      "screen_sample": 93
+    },
+    "run_start_ms": 1797612213001,
+    "run_end_ms": null,
+    "last_action": "screen_sample",
+    "last_action_at": "2026-12-19T00:45:04.162+08:00"
+  }
+}
