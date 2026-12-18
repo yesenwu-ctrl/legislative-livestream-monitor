@@ -23,6 +23,10 @@ from .storage import Store
 ROOT = Path(__file__).resolve().parent.parent
 
 
+class _SkipCommitteeSummary(Exception):
+    pass
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="monitor",
@@ -134,6 +138,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-structured", dest="structured", action="store_false",
                    help="關閉【質詢重點】【受質詢人回應】的 LLM 結構化摘錄"
                         "（預設開啟；Ollama 失敗自動退回規則摘錄）")
+    p.add_argument("--meeting-type", choices=["committee", "plenary"],
+                   default="committee",
+                   help="會議模式：committee（預設，既有委員會/法案審查不動）"
+                        "／plenary（院會總質詢：左右相反、階段守門、兩層卡）")
+    p.add_argument("--plenary-config", default=str(ROOT / "plenary-mode.yaml"),
+                   help="院會模式設定檔（plenary-mode.yaml）")
+    p.add_argument("--plenary-out-dir", default=None,
+                   help="院會模式輸出資料夾（cards.md / timing.csv / heartbeat.log…）")
+    p.add_argument("--no-filter", action="store_true",
+                   help="院會模式 12/18 覆蓋：不設過濾，每人每輪都發完整卡、"
+                        "強弱訊號都發即時提示（非質詢階段仍不發卡）")
+    p.add_argument("--initial-stage", default=None,
+                   help="院會模式開播時已知階段（national_forum/policy_qa/"
+                        "discussion/recess），立即發階段提示")
+    p.add_argument("--plenary-no-llm", action="store_true",
+                   help="院會模式不呼叫 LLM，全部規則式摘錄（測試用）")
+    p.add_argument("--plenary-heartbeat", type=float, default=60.0,
+                   help="院會模式心跳 log 間隔秒數（預設 60）")
     line.add_argument("--line-meeting", default="",
                       help="卡片標題的會議名稱（例如 交通委員會 115/11/18）")
     # v4: --hotwords-prompt removed. Per-segment hotword
@@ -244,6 +266,47 @@ def main(argv: list[str] | None = None) -> int:
     notifier, line_notifier, gchat_notifier = (
         built if isinstance(built, tuple) else (built, None, None))
 
+    plenary_session = None
+    if getattr(args, "meeting_type", "committee") == "plenary":
+        from .plenary import (PlenaryConfig, PlenarySession, STAGE_LABELS,
+                              format_hms)
+        from datetime import datetime as _dt
+        pcfg = PlenaryConfig.load(args.plenary_config)
+        out_dir = (Path(args.plenary_out_dir) if args.plenary_out_dir
+                   else Path("outputs") /
+                   f"plenary-{_dt.now().strftime('%Y%m%d-%H%M%S')}")
+        gsend = None
+        if gchat_notifier is not None:
+            gsend = gchat_notifier.client.send
+            print(f"Google Chat：{'乾跑' if args.gchat_dry_run else '啟用'}"
+                  f"（webhook={'有' if gchat_notifier.client.webhook_url else '無'}）")
+        else:
+            print("[院會] 未加 --gchat／--gchat-dry-run：只寫本機檔案")
+        plenary_session = PlenarySession(
+            pcfg, gchat_send=gsend, out_dir=out_dir,
+            source_url=(args.source_url or args.url or args.file
+                        or args.text_file or ""),
+            video_url=(args.source_url or args.screen_video or args.url or ""),
+            no_filter=True if args.no_filter else None,
+            enable_llm=not args.plenary_no_llm,
+            heartbeat_seconds=args.plenary_heartbeat)
+        if args.initial_stage:
+            st = args.initial_stage
+            plenary_session.stage_gate.current = st
+            plenary_session.stage_gate.basis = "開播時段（CLI --initial-stage）"
+            stamp = format_hms(0)
+            notice = (f"【階段】{STAGE_LABELS.get(st, st)}開始 {stamp}"
+                      f"（開播時段）")
+            plenary_session.stage_log.append({
+                "t": 0.0, "wall": plenary_session.clock(), "stage": st,
+                "basis": "開播時段（CLI --initial-stage）"})
+            ok = plenary_session.send_text(notice)
+            print(f"[院會] 階段提示已送：{notice}（{'成功' if ok else '失敗'}）")
+        plenary_session.heartbeat(force=True)
+        print(f"[院會] 模式={pcfg.mode_label} 輸出={out_dir} "
+              f"no_filter={plenary_session.no_filter} "
+              f"line={plenary_session.line_enabled} 摘錄=GLM-5.3→本機→規則")
+
     try:
         if args.text_file:
             stats = run_text_file(args.text_file, keywords=keywords,
@@ -252,7 +315,8 @@ def main(argv: list[str] | None = None) -> int:
                                   time_offset=args.time_offset,
                                   notifier=notifier, roster=roster,
                                   latency_log=args.latency_log,
-                                  official=args.official)
+                                  official=args.official,
+                                  plenary=plenary_session)
         else:
             transcriber = None
             if not args.no_asr:
@@ -288,15 +352,42 @@ def main(argv: list[str] | None = None) -> int:
                         screen_offset = 0.0
                 audio_wall_start = (parse_wall_clock(args.audio_wall_start)
                                     if args.audio_wall_start else None)
-                screen_tracker = NameStripTracker(
-                    args.screen_video,
-                    legislators=(getattr(roster, "committee_members", None)
-                                 or getattr(roster, "all_members", None)
-                                 or []),
-                    officials=getattr(roster, "officials", None) or [],
-                    interval=args.screen_interval,
-                    screen_offset=screen_offset,
-                    audio_wall_start=audio_wall_start)
+                if plenary_session is not None:
+                    pcfg = plenary_session.cfg
+                    layout_cfg = (pcfg.crops.get("plenary") or {})
+                    stage_box = (pcfg.crops.get("stage_label")
+                                 or pcfg.crops.get("stage_label_box_plenary"))
+                    sub_box = (pcfg.crops.get("subtitles")
+                               or pcfg.crops.get("subtitle_box_plenary"))
+                    dg_names = []
+                    for _roles in (pcfg.director_generals or {}).values():
+                        if isinstance(_roles, dict):
+                            dg_names += [str(v) for v in _roles.values()]
+                    is_live = bool(args.url and (".m3u8" in args.url
+                                                 or "youtube.com" in args.url
+                                                 or "youtu.be" in args.url))
+                    screen_tracker = NameStripTracker(
+                        args.screen_video,
+                        legislators=(getattr(roster, "all_members", None)
+                                     or []),
+                        officials=pcfg.officials_names + dg_names,
+                        interval=args.screen_interval,
+                        screen_offset=screen_offset,
+                        audio_wall_start=audio_wall_start,
+                        layout="plenary", crops=layout_cfg,
+                        stage_ocr=True, stage_box=stage_box,
+                        subtitle_box=sub_box, live=is_live,
+                        left_title_map=pcfg.left_title_map())
+                else:
+                    screen_tracker = NameStripTracker(
+                        args.screen_video,
+                        legislators=(getattr(roster, "committee_members", None)
+                                     or getattr(roster, "all_members", None)
+                                     or []),
+                        officials=getattr(roster, "officials", None) or [],
+                        interval=args.screen_interval,
+                        screen_offset=screen_offset,
+                        audio_wall_start=audio_wall_start)
             elif args.screen_id:
                 from .screen_tracker import ScreenTracker
                 screen_tracker = ScreenTracker(
@@ -318,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
                 structured=args.structured,
                 punctuate=args.punctuate,
                 screen_tracker=screen_tracker,
+                plenary=plenary_session,
             )
     except KeyboardInterrupt:
         print("\n已停止。")
@@ -329,8 +421,19 @@ def main(argv: list[str] | None = None) -> int:
         flush = getattr(notifier, "flush", None)
         if callable(flush):
             flush()
+        if plenary_session is not None:
+            try:
+                plenary_session.flush()
+                print(f"[院會] 已寫出：{plenary_session.out_dir}"
+                      f"（輪末卡 {plenary_session.cards_sent}、即時提示 "
+                      f"{plenary_session.hints_sent}、ASR 段 "
+                      f"{plenary_session.asr_segments}）")
+            except Exception as exc:
+                print(f"[警告] 院會收尾輸出失敗：{exc!r}", file=sys.stderr)
         # 會後彙整自動觸發（第2階段）：主流程結束必產出，不需人工另跑
         try:
+            if plenary_session is not None:
+                raise _SkipCommitteeSummary()
             from .turn_summary import (update_alert_summaries, load_alert_rows,
                                        build_combined_md)
             update_alert_summaries(store, session_id)
@@ -344,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
                 line_notifier.notify_text(
                     f"【會後彙整完成】{args.line_meeting} 共 {len(rows)} 則質詢重點，"
                     f"彙整檔已產出。")
+        except _SkipCommitteeSummary:
+            pass
         except Exception as exc:
             import sys as _sys
             print(f"[警告] 會後彙整失敗：{exc!r}", file=_sys.stderr)

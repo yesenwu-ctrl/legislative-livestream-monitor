@@ -69,9 +69,17 @@ def fuzzy_match_name(text: str, names: list[str],
         if cand == name:
             return name
         score = difflib.SequenceMatcher(None, cand, name).ratio()
-        hits = sum(1 for ch in cand if ch in name)
+        # 直式 OCR 常把「立法委員」與括號殘字黏在姓名後（洪孟槽國色相）：
+        # 以姓名長度±1 的滑動窗比對，取最佳相似度。
+        if len(cand) > len(name):
+            L = len(name)
+            for i in range(0, len(cand) - L + 1):
+                w = cand[i:i + L]
+                score = max(score,
+                            difflib.SequenceMatcher(None, w, name).ratio())
+        hits = len(set(cand) & set(name))
         if hits:
-            score = max(score, hits / max(len(name), len(cand)) * 0.9)
+            score = max(score, hits / max(len(name), min(len(cand), len(name) + 1)) * 0.9)
         if score > best_score:
             best, best_score = name, score
     return best if best_score >= threshold else ""
@@ -105,6 +113,9 @@ class StripSignal:
     wall: float | None = None
     raw_left: str = ""
     raw_right: str = ""
+    # 院會模式：左上階段標籤、下方同步聽打字幕（委員會預設不讀）
+    stage_text: str = ""
+    subtitle_text: str = ""
 
 
 def _confirmed(signals, side, t):
@@ -205,7 +216,16 @@ def mouth_arbitrate(left_mouth, right_mouth, audio, margin=0.15):
     return ""
 
 
-def ocr_strip_frame(frame_path, legislators, officials):
+def ocr_strip_frame(frame_path, legislators, officials, *,
+                    left_box=None, right_box=None, left_names=None,
+                    right_names=None, stage_box=None, subtitle_box=None,
+                    left_title_map=None):
+    """OCR 一格拉姓名條（+院會階段的左上標籤／下方字幕）。
+
+    預設 committee 行為不變：左=委員(legislators)、右=備詢者(officials)。
+    院會模式由 NameStripTracker 傳入 left_box/right_box 與
+    left_names/right_names（左=備詢者名冊、右=委員名冊）。
+    """
     from PIL import Image
     from .screen_id import _ocr
     try:
@@ -213,36 +233,99 @@ def ocr_strip_frame(frame_path, legislators, officials):
     except OSError:
         return StripSignal(t=0.0)
     w, h = frame.size
+    left_box = left_box or LEFT_STRIP
+    right_box = right_box or RIGHT_STRIP
+    left_names = legislators if left_names is None else left_names
+    right_names = officials if right_names is None else right_names
 
-    def crop_text(box, lang="chi_tra_vert", psm=5):
+    def crop_text(box, lang="chi_tra_vert", psm=5, scale=2):
         x0, y0, x1, y1 = box
         crop = frame.crop((int(w * x0), int(h * y0),
                            int(w * x1), int(h * y1)))
-        crop = crop.resize((crop.width * 2, crop.height * 2))
+        crop = crop.resize((int(crop.width * scale), int(crop.height * scale)))
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "strip.png"
             crop.save(p)
             return _ocr(p, lang, psm=psm)
 
-    raw_left = crop_text(LEFT_STRIP)
-    raw_right = crop_text(RIGHT_STRIP)
+    plenary_strip = stage_box is not None
+    strip_scale = 4 if plenary_strip else 2
+    raw_left = crop_text(left_box, scale=strip_scale)
+    raw_right = crop_text(right_box, scale=strip_scale)
+    if plenary_strip:
+        left_name = fuzzy_match_name(raw_left, left_names)
+        right_name = fuzzy_match_name(raw_right, right_names)
+        # 低解析度（640x360 VOD）OCR 對放大倍率敏感：主倍率未命中時補讀 3x
+        if not left_name:
+            alt = crop_text(left_box, scale=3)
+            if alt:
+                raw_left = raw_left + "\n" + alt
+                left_name = fuzzy_match_name(alt, left_names)
+        if not left_name and left_title_map:
+            joined = re.sub(r"\s+", "", raw_left)
+            for title_key in sorted(left_title_map, key=len, reverse=True):
+                if title_key and title_key in joined:
+                    left_name = left_title_map[title_key]
+                    break
+        if not right_name:
+            alt = crop_text(right_box, scale=3)
+            if alt:
+                raw_right = raw_right + "\n" + alt
+                right_name = fuzzy_match_name(alt, right_names)
+    else:
+        left_name = fuzzy_match_name(raw_left, left_names)
+        right_name = fuzzy_match_name(raw_right, right_names)
     # 牆鐘是水平數字（11-18-115 10:04:16），chi_tra 讀不出，用 eng
     wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7)
+    stage_text = ""
+    subtitle_text = ""
+    if stage_box is not None:
+        stage_text = crop_text(stage_box, lang="chi_tra", psm=7,
+                               scale=2).replace("\n", " ")
+    if subtitle_box is not None:
+        x0, y0, x1, y1 = subtitle_box
+        mid = (x0 + x1) / 2
+        left_sub = crop_text((x0, y0, mid, y1), lang="chi_tra", psm=6,
+                             scale=2).replace("\n", " ")
+        right_sub = crop_text((mid, y0, x1, y1), lang="chi_tra", psm=6,
+                              scale=2).replace("\n", " ")
+        subtitle_text = (left_sub + " " + right_sub).strip()
+        # 大字橫幅（例：院會 休息／休息至下午2時30分）補進階段文字
+        banner_box = (max(0.0, x0 - 0.12), min(0.95, y0 + 0.02),
+                      min(1.0, x1 + 0.16), min(1.0, y1 - 0.06))
+        banner = crop_text(banner_box, lang="chi_tra", psm=6,
+                           scale=2).replace("\n", " ")
+        if any(k in banner for k in ("休息", "臨別", "討論", "質詢", "表決")):
+            stage_text = (stage_text + " " + banner).strip()
     return StripSignal(
         t=0.0,
-        left=fuzzy_match_name(raw_left, legislators),
-        right=fuzzy_match_name(raw_right, officials),
+        left=left_name,
+        right=right_name,
         wall=parse_wall_clock(wall_text),
-        raw_left=raw_left, raw_right=raw_right)
+        raw_left=raw_left, raw_right=raw_right,
+        stage_text=stage_text, subtitle_text=subtitle_text)
 
 
 class NameStripTracker:
     def __init__(self, video="", legislators=None, officials=None,
                  interval=3.0, sample_fn=None, enabled=True,
-                 audio_wall_start=None, screen_offset=None):
+                 audio_wall_start=None, screen_offset=None,
+                 layout="committee", crops=None, stage_ocr=False,
+                 stage_box=None, subtitle_box=None, live=False,
+                 left_title_map=None):
         self.video = video
         self.legislators = legislators or []
         self.officials = officials or []
+        # 院會模式：左右相反（左備詢者、右委員），可加讀階段標籤與字幕
+        self.layout = layout
+        self.live = live
+        self.left_box = ((crops or {}).get("left") if layout == "plenary"
+                         else None) or LEFT_STRIP
+        self.right_box = ((crops or {}).get("right") if layout == "plenary"
+                          else None) or RIGHT_STRIP
+        self.stage_box = stage_box if stage_ocr else None
+        self.subtitle_box = subtitle_box if stage_ocr else None
+        self.left_title_map = left_title_map or {}
         self.interval = max(0.5, float(interval))
         self.signals = []
         self.aligner = WallAligner()
@@ -286,9 +369,32 @@ class NameStripTracker:
         with tempfile.TemporaryDirectory() as tmp:
             # 用 PNG 無損：JPEG q3 會讓左側姓名條 OCR 命中從 15/34 掉到 4/34
             frame = Path(tmp) / "frame.png"
-            if not grab_frame(self.video, t, frame):
+            if self.live:
+                from .screen_id import _ffmpeg
+                import subprocess
+                cmd = [_ffmpeg(), "-v", "error", "-rw_timeout", "8000000",
+                       "-i", self.video, "-frames:v", "1", "-q:v", "2",
+                       str(frame), "-y"]
+                try:
+                    subprocess.run(cmd, capture_output=True, timeout=20)
+                except Exception:
+                    pass
+                ok = frame.exists() and frame.stat().st_size > 2000
+            else:
+                ok = grab_frame(self.video, t, frame)
+            if not ok:
                 return StripSignal(t=t)
-            sig = ocr_strip_frame(frame, self.legislators, self.officials)
+            if self.layout == "plenary":
+                sig = ocr_strip_frame(
+                    frame, [], [],
+                    left_box=self.left_box, right_box=self.right_box,
+                    left_names=self.officials, right_names=self.legislators,
+                    stage_box=self.stage_box, subtitle_box=self.subtitle_box,
+                    left_title_map=self.left_title_map)
+            else:
+                sig = ocr_strip_frame(frame, self.legislators, self.officials,
+                                      left_box=self.left_box,
+                                      right_box=self.right_box)
             sig.t = t
             return sig
 
@@ -377,6 +483,9 @@ class NameStripTracker:
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
+
+    def latest(self):
+        return self.signals[-1] if self.signals else None
 
     def pair_at(self, t):
         return (_smoothed(self.signals, "left", t),

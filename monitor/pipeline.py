@@ -127,12 +127,24 @@ def pcm_chunks_from_file(path: str, realtime: bool = False,
 
 
 def pcm_chunks_from_url(url: str) -> Iterator[np.ndarray]:
-    yt_dlp = _require("yt-dlp", "Install with: pip install yt-dlp (or brew install yt-dlp)")
     ffmpeg = _require("ffmpeg", "Install with: brew install ffmpeg")
+    if ".m3u8" in url:
+        # 直連 HLS（IVOD 直播主來源）：不經 yt-dlp
+        args = [ffmpeg, "-v", "error", "-i", url, "-vn", "-ac", "1",
+                "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL)
+        try:
+            yield from _read_pcm(proc, f"ffmpeg 讀取 HLS {url}")
+        finally:
+            _close_proc(proc)
+        return
+    yt_dlp = _require("yt-dlp", "Install with: pip install yt-dlp (or brew install yt-dlp)")
     # No -q: yt-dlp errors must be visible, not silently swallowed.
     downloader = subprocess.Popen(
-        [yt_dlp, "--no-warnings", "-f", "bestaudio/best", "-o", "-", url],
-        stdout=subprocess.PIPE,
+        [yt_dlp, "--no-warnings", "--no-progress", "-f", "bestaudio/best",
+         "-o", "-", url],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     decoder = subprocess.Popen(
         [ffmpeg, "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar",
@@ -387,6 +399,7 @@ def run_pipeline(
     structured: bool = True,
     punctuate: bool = False,
     screen_tracker=None,
+    plenary=None,
 ) -> dict[str, int]:
     notifier = notifier or ConsoleNotifier()
     deduper = AlertDeduper()
@@ -466,7 +479,16 @@ def run_pipeline(
         # 影像截圖輔助辨識：畫面名牌與唱名仲裁（衝突連續截圖取證，
         # 1 分鐘持續一致依截圖修正，否則標待核對）
         fields["screen_note"] = ""
-        if screen_tracker is not None:
+        if screen_tracker is not None and plenary is not None:
+            # 院會模式：左右方向相反（左備詢者、右委員），不可套委員會
+            # 的 arbitrate_at（會把左條官員當成委員）。身分交由 plenary
+            # IdentityLock 處理；這裡只做答詢交接語偵測。
+            from .screen_tracker import detect_handover
+            handover = detect_handover(
+                text, getattr(roster, "officials", None))
+            if handover:
+                fields["screen_note"] = f"答詢交接：{handover}"
+        elif screen_tracker is not None:
             from .screen_tracker import detect_handover
             try:
                 member, note = screen_tracker.arbitrate_at(
@@ -520,7 +542,32 @@ def run_pipeline(
             print(f"[{stamp}] {text}")
         else:
             print(f"[{stamp}] （語音段 {segment.duration:.1f}s，未轉錄）")
-        if match and match.is_alert and deduper.should_alert(match, segment.start):
+        if plenary is not None:
+            latest = (screen_tracker.latest()
+                      if screen_tracker is not None
+                      and hasattr(screen_tracker, "latest") else None)
+            strip_confirmed = ""
+            left_official = ""
+            if latest is not None:
+                l_smooth, r_smooth, l_conf, r_conf = (
+                    screen_tracker.pair_at(segment.start)
+                    if hasattr(screen_tracker, "pair_at") else ("", "", "", ""))
+                # 院會：右條=委員（60 秒持續一致才鎖定），左條=備詢者
+                strip_confirmed = r_conf or (r_smooth if not hasattr(
+                    screen_tracker, "pair_at") else "")
+                left_official = l_conf or l_smooth or ""
+                if left_official:
+                    plenary.on_visual(segment.start,
+                                      left_strip=left_official)
+            plenary.feed_segment(
+                segment.start, segment.end, display or text,
+                voice_member=fields.get("member") or "",
+                strip_confirmed=strip_confirmed,
+                stage_text=("" if latest is None
+                            else getattr(latest, "stage_text", "")),
+                subtitle_text=("" if latest is None
+                               else getattr(latest, "subtitle_text", "")))
+        if plenary is None and match and match.is_alert and deduper.should_alert(match, segment.start):
             link = (youtube_timestamp_link(source_url,
                                            segment.start + time_offset)
                     if source_url else None)
@@ -584,6 +631,17 @@ def run_pipeline(
             advance = getattr(screen_tracker, "advance_to", None)
             if callable(advance):
                 advance(elapsed)
+            if plenary is not None:
+                latest = (screen_tracker.latest()
+                          if hasattr(screen_tracker, "latest") else None)
+                if latest is not None:
+                    plenary.on_visual(
+                        getattr(latest, "t", elapsed),
+                        stage_text=getattr(latest, "stage_text", ""),
+                        subtitle_text=getattr(latest, "subtitle_text", ""),
+                        left_strip=getattr(latest, "left", ""))
+        if plenary is not None:
+            plenary.heartbeat()
         elapsed += len(chunk) / SAMPLE_RATE
         for segment in segmenter.feed(chunk):
             handle(segment)
@@ -618,7 +676,7 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                   time_offset: float = 0.0,
                   notifier: ConsoleNotifier | None = None,
                   roster=None, latency_log: str | None = None,
-                  official: str = "") -> dict[str, int]:
+                  official: str = "", plenary=None) -> dict[str, int]:
     """Feed pre-transcribed text through matching/storage/alerts.
 
     Format: one segment per line, optional explicit timestamp prefix
@@ -676,7 +734,10 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                        member=fields["member"] or None)
         stats["segments"] += 1
         print(f"[{format_timestamp(start)}] {text}")
-        if match.is_alert and deduper.should_alert(match, start):
+        if plenary is not None:
+            plenary.feed_segment(start, start + 10.0, text,
+                                 voice_member=fields.get("member") or "")
+        if plenary is None and match.is_alert and deduper.should_alert(match, start):
             link = (youtube_timestamp_link(source_url, start + time_offset)
                     if source_url else None)
             alert_id = store.add_alert(session_id, segment_id, match.level,
