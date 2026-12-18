@@ -7,7 +7,7 @@
 - 心跳: 2026-12-18T08:25:42.992+08:00
 - 最後更新: 2026-12-18T08:25:42.992+08:00
 - 失敗原因: —
-- 任務分支: handoff/20261218-self-test（no-code-changes）
+- 任務分支: handoff-task/20261218-self-test（no-code-changes）
 - 報告: handoff/outbox/20261218-self-test/
 - 花費/回合: US$0.0011／4 turns
 
