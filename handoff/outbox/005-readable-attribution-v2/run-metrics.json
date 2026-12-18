@@ -1,0 +1,480 @@
+{
+  "cases": {
+    "strip": {
+      "case": "degraded-strip",
+      "segments": 651,
+      "unidentified": 33,
+      "unidentified_rate": 0.0507,
+      "turns": 16,
+      "member_turns": 16,
+      "carded_turns": 9,
+      "alerts": 9,
+      "members_with_cards": 9,
+      "one_card_per_member_rate": 1.0,
+      "points_dist": {
+        "3": 4,
+        "4": 4,
+        "5": 1
+      },
+      "elapsed": 227.529,
+      "structured": true
+    },
+    "fallback": {
+      "case": "degraded-rule-fallback",
+      "segments": 651,
+      "unidentified": 33,
+      "unidentified_rate": 0.0507,
+      "turns": 16,
+      "member_turns": 16,
+      "carded_turns": 9,
+      "alerts": 9,
+      "members_with_cards": 9,
+      "one_card_per_member_rate": 1.0,
+      "points_dist": {
+        "1": 1,
+        "2": 2,
+        "4": 2,
+        "5": 4
+      },
+      "elapsed": 1.146,
+      "structured": false
+    },
+    "app": {
+      "case": "91app",
+      "segments": 43,
+      "unidentified": 0,
+      "unidentified_rate": 0.0,
+      "turns": 3,
+      "member_turns": 3,
+      "carded_turns": 1,
+      "alerts": 1,
+      "members_with_cards": 1,
+      "one_card_per_member_rate": 1.0,
+      "points_dist": {
+        "3": 1
+      },
+      "elapsed": 46.946,
+      "structured": true
+    }
+  },
+  "pure_asr_rerun": false,
+  "pure_asr_note": "本輪未重跑純 ASR；5.07% 僅為降級路徑（人工標註姓名條）口徑，不充當純 ASR 成績",
+  "degraded_identity_note": "人工標註姓名條（非即時 OCR）",
+  "input_segments_by_card": {
+    "萬美玲": {
+      "segments": 23,
+      "chars": 2570
+    },
+    "洪孟楷": {
+      "segments": 51,
+      "chars": 3523
+    },
+    "林俊憲": {
+      "segments": 41,
+      "chars": 2162
+    },
+    "許智傑": {
+      "segments": 55,
+      "chars": 2634
+    },
+    "邱若華": {
+      "segments": 31,
+      "chars": 2304
+    },
+    "賴士葆": {
+      "segments": 33,
+      "chars": 2186
+    },
+    "黃健豪": {
+      "segments": 36,
+      "chars": 2138
+    },
+    "李昆澤": {
+      "segments": 34,
+      "chars": 2277
+    },
+    "王安祥": {
+      "segments": 15,
+      "chars": 1666
+    }
+  },
+  "attribution": {
+    "rows": 46,
+    "cards": 10,
+    "headtail_mismatch": 0,
+    "shared_segments": {
+      "headline:seg551": [
+        "黃健豪/林宜敬點1",
+        "黃健豪/林宜敬點2"
+      ],
+      "headline:seg631": [
+        "王安祥/林宜敬點1",
+        "王安祥/林宜敬點2"
+      ]
+    }
+  },
+  "fact_check": {
+    "rows": 163,
+    "status_counts": {
+      "一致": 156,
+      "原文如此、待確認": 3,
+      "校正": 3,
+      "移除": 1
+    },
+    "diffs": 0
+  },
+  "signal": {
+    "denominator": 13,
+    "relevant": 9,
+    "missed": 0,
+    "false_positive": 0,
+    "missed_list": [],
+    "fp_list": []
+  },
+  "suppressed": {
+    "rows": 25,
+    "reasons": {
+      "role_chair": 21,
+      "role_unknown": 2,
+      "role_official": 1,
+      "invite_only": 1
+    },
+    "dual_threshold_fail": 0
+  },
+  "dedup_gate": {
+    "rows": 43,
+    "stages": {
+      "出卡守門": 3,
+      "出卡守門驗證": 8,
+      "語意去重前後": 3,
+      "語意去重驗證": 4,
+      "定稿守門": 10,
+      "定稿去重": 15
+    },
+    "final_blocked": 0
+  },
+  "subject_scan": {
+    "rows": 46,
+    "results": {
+      "一致": 46
+    }
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1989,
+      "complete": 1989,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 20429,
+          "line": 449
+        },
+        {
+          "member": "洪孟楷",
+          "duration_ms": 20770,
+          "line": 612
+        },
+        {
+          "member": "林俊憲",
+          "duration_ms": 41449,
+          "line": 958
+        },
+        {
+          "member": "許智傑",
+          "duration_ms": 22497,
+          "line": 1205
+        },
+        {
+          "member": "邱若華",
+          "duration_ms": 26186,
+          "line": 1311
+        },
+        {
+          "member": "賴士葆",
+          "duration_ms": 24291,
+          "line": 1573
+        },
+        {
+          "member": "黃健豪",
+          "duration_ms": 16883,
+          "line": 1697
+        },
+        {
+          "member": "李昆澤",
+          "duration_ms": 23402,
+          "line": 1902
+        },
+        {
+          "member": "王安祥",
+          "duration_ms": 30321,
+          "line": 1957
+        }
+      ],
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9
+      }
+    },
+    "timing-1118-rule-fallback.csv": {
+      "rows": 1989,
+      "complete": 1989,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 4,
+          "line": 449
+        },
+        {
+          "member": "洪孟楷",
+          "duration_ms": 3,
+          "line": 612
+        },
+        {
+          "member": "林俊憲",
+          "duration_ms": 3,
+          "line": 958
+        },
+        {
+          "member": "許智傑",
+          "duration_ms": 3,
+          "line": 1205
+        },
+        {
+          "member": "邱若華",
+          "duration_ms": 4,
+          "line": 1311
+        },
+        {
+          "member": "賴士葆",
+          "duration_ms": 3,
+          "line": 1573
+        },
+        {
+          "member": "黃健豪",
+          "duration_ms": 2,
+          "line": 1697
+        },
+        {
+          "member": "李昆澤",
+          "duration_ms": 3,
+          "line": 1902
+        },
+        {
+          "member": "王安祥",
+          "duration_ms": 2,
+          "line": 1957
+        }
+      ],
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9
+      }
+    },
+    "timing-91app.csv": {
+      "rows": 133,
+      "complete": 133,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 46860,
+          "line": 132
+        }
+      ],
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1
+      }
+    }
+  },
+  "notify_delay": {
+    "1118": [
+      {
+        "card_member": "萬美玲",
+        "turn_end_sec": "2648.832",
+        "notify_at": "2026-12-18T22:10:41.693",
+        "delay_sec": "20.432",
+        "structured_ms": "20429",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "洪孟楷",
+        "turn_end_sec": "3357.024",
+        "notify_at": "2026-12-18T22:11:02.553",
+        "delay_sec": "20.776",
+        "structured_ms": "20770",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "林俊憲",
+        "turn_end_sec": "4218.048",
+        "notify_at": "2026-12-18T22:11:44.189",
+        "delay_sec": "41.456",
+        "structured_ms": "41449",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "許智傑",
+        "turn_end_sec": "5278.560",
+        "notify_at": "2026-12-18T22:12:06.827",
+        "delay_sec": "22.503",
+        "structured_ms": "22497",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "邱若華",
+        "turn_end_sec": "5732.768",
+        "notify_at": "2026-12-18T22:12:33.095",
+        "delay_sec": "26.193",
+        "structured_ms": "26186",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "賴士葆",
+        "turn_end_sec": "6817.248",
+        "notify_at": "2026-12-18T22:12:57.530",
+        "delay_sec": "24.295",
+        "structured_ms": "24291",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "黃健豪",
+        "turn_end_sec": "7893.664",
+        "notify_at": "2026-12-18T22:13:14.520",
+        "delay_sec": "16.891",
+        "structured_ms": "16883",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "李昆澤",
+        "turn_end_sec": "8839.328",
+        "notify_at": "2026-12-18T22:13:38.068",
+        "delay_sec": "23.414",
+        "structured_ms": "23402",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      },
+      {
+        "card_member": "王安祥",
+        "turn_end_sec": "9141.088",
+        "notify_at": "2026-12-18T22:14:08.441",
+        "delay_sec": "30.324",
+        "structured_ms": "30321",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      }
+    ],
+    "91app": [
+      {
+        "card_member": "萬美玲",
+        "turn_end_sec": "7419.000",
+        "notify_at": "2026-12-18T22:14:56.570",
+        "delay_sec": "46.867",
+        "structured_ms": "46860",
+        "clock_mode": "replay_compressed",
+        "replay_note": "回放壓縮：delay_sec 非直播延遲證據"
+      }
+    ]
+  },
+  "cards_format": {
+    "cards-1118-headline.md": {
+      "points": 48,
+      "max_len": 56,
+      "min_len": 9,
+      "timestamps_ok": true,
+      "keyword_list_literal": false,
+      "full_error_in_cards": false,
+      "short_fallback_marker_count": 9
+    },
+    "cards-91app.md": {
+      "points": 6,
+      "max_len": 55,
+      "min_len": 14,
+      "timestamps_ok": true,
+      "keyword_list_literal": false,
+      "full_error_in_cards": false,
+      "short_fallback_marker_count": 1
+    }
+  },
+  "tests": {
+    "suites_run": 1,
+    "command": "/Users/wusen/Desktop/立法院直播專案/.venv/bin/python -m unittest discover -s tests",
+    "tests": 295,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "result": "OK",
+    "log": "test-results.txt"
+  },
+  "gemini_full_error": "HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps.",
+  "models": {
+    "pi": "opencode-go/glm-5.3",
+    "extract_primary": "gemini-flash-latest",
+    "extract_fallback": "ollama qwen3.5:9b-mlx"
+  },
+  "limits_current": {
+    "max_turns": 80,
+    "max_cost_usd": 2.0,
+    "timeout_sec": 3600
+  }
+}

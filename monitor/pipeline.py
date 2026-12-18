@@ -128,7 +128,7 @@ def _structured(window: str, hits, enabled: bool = True, roster=None,
                                 rule_window=rule_window)
     try:
         from .alert_format import structure
-        out = structure(window, list(hits or []), timeout=120, roster=roster)
+        out = structure(window, list(hits or []), timeout=55, budget=55, roster=roster)
         if out is None:
             return _rule_structured(window, hits, roster, questioner,
                                     primary_official,
@@ -331,8 +331,9 @@ def _correct_structure(sd: dict, corrections: dict) -> dict:
     """把校正表套到結構化摘錄的文字上（LLM 可能照抄 ASR 錯字）。"""
     if not sd or not corrections:
         return sd
+    from .alert_format import normalize_zh_numerals
     def fx(t):
-        return apply_corrections(t or "", corrections)
+        return normalize_zh_numerals(apply_corrections(t or "", corrections))
     sd["points"] = [fx(p) for p in sd.get("points") or []]
     for r in sd.get("responders") or []:
         for k in ("name", "title", "note"):

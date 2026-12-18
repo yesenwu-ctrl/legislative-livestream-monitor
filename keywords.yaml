@@ -218,6 +218,17 @@ corrections:         # ASR 近形詞校正（2026-12-14 B2 實測誤聽形）
   蘇阿布: 數發部
   樹正司: 數位政府司
   邱樂華: 邱若華
+  # 2026-11-18 headline 專名守門補正（005 逐字稿核對）
+  9EAPP: 91APP
+  9E APP: 91APP
+  9APP: 91APP
+  19APP: 91APP
+  91App: 91APP
+  AnthropicOpenAIGoogle: Anthropic、OpenAI、Google
+  AnthropicOpenAIGoogleMicrosoft: Anthropic、OpenAI、Google、Microsoft
+  資安水: 資安署
+  共通的職人: 共通的職能
+  公共人才認定指引: 產業 AI 人才認定指引
 hotwords_for_asr:    # 僅供幻聽回聲過濾器比對（v4 已移除 --hotwords-prompt：會整段遺失）
   - 數位發展部
   - 數位產業署

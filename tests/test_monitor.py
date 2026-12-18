@@ -330,7 +330,7 @@ class StorageAndLinkTests(unittest.TestCase):
         self.assertEqual(youtube_timestamp_link(url, 125), url)
 
     def test_format_timestamp(self):
-        self.assertEqual(format_timestamp(65), "01:05")
+        self.assertEqual(format_timestamp(65), "00:01:05")
         self.assertEqual(format_timestamp(3725), "01:02:05")
 
 

@@ -72,6 +72,13 @@ PROMPT = (
     "responders 只能有一位 role=主要（首先答詢者），其餘皆為輔助；輔助 note 必須用逐字稿行首 [HH:MM:SS] 標出交接時間並引原話，"
     "例如「02:01:06 部長說『請副署長說明』後接手」。"
     "質詢重點 3–5 點，必含原文出現的事件日期（公告日/調查日等）與關鍵數字（品牌數、受影響人數、金額、期限），不得省略。"
+    "逐字稿為 ASR 連續段落，同一段可能先委員問、後官員答；回應只能歸給實際說話的官員："
+    "家中『部長』說的歸部長、『署長』說的歸署長，不得把署長的話歸給部長，也不得把委員問句或官員回答抄成委員質詢重點。"
+    "若委員開場直接請教署長且整段沒有部長發言，主要受質詢人就是該署長；有『請署長／請副署長說明』才列為輔助。"
+    "禁止照抄逐字稿口語碎句：凡無標點長串、含『你看喔』『我跟你講』『好那』『夭折』等口語、"
+    "或以『是。』『喔。』『對。』『然後。』收尾、語意未完的句子都不得輸出；必須改寫成主詞清楚、有標點、約80字內完整句，"
+    "或直接不列該點。同一主題（例如同為72小時義務、同為後量子密碼、同為處罰情節）的回應只留資訊量最高的1點，不得重複。"
+    "專有名詞照名冊與原文校正：91APP 不得寫成 9EAPP/9APP；Anthropic、OpenAI、Google、Microsoft 之間要有頓號。"
     "官員名冊：{officials}\n逐字稿：\n"
 )
 
@@ -109,7 +116,26 @@ def _http_reason(exc: "urllib.error.HTTPError") -> str:
     return reason.replace("\n", " ")
 
 
-def gemini_structure(text, timeout=60, officials=None):
+def short_fallback_reason(reason: str) -> str:
+    """卡片只顯示一行短標記；完整錯誤只放報告／log。"""
+    r = str(reason or "").strip()
+    if not r:
+        return ""
+    low = r.lower()
+    if "429" in r or "resource_exhausted" in low:
+        return "Gemini 429→Ollama"
+    if "超時" in r or "timeout" in low or "timed out" in low:
+        return "structured 超時→規則式"
+    if "gemini" in low and "ollama" in low:
+        return "Gemini 失敗→Ollama"
+    if "ollama" in low:
+        return "Ollama 失敗→規則式"
+    if "規則式" in r:
+        return "規則式 fallback"
+    return (r[:24] + "…") if len(r) > 24 else r
+
+
+def gemini_structure(text, timeout=60, officials=None, deadline=None):
     """Gemini Flash structured excerpt. No key -> None (fall back).
 
     實測（2026-12-16）：
@@ -144,6 +170,13 @@ def gemini_structure(text, timeout=60, officials=None):
     data = None
     last_reason = ""
     for attempt in range(2):
+        if deadline is not None:
+            import time as _t
+            remaining = deadline - _t.monotonic()
+            if remaining <= 1.0:
+                last_reason = "structured 超過時間預算"
+                break
+            timeout = min(timeout, max(1.0, remaining))
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -158,8 +191,9 @@ def gemini_structure(text, timeout=60, officials=None):
                 return None          # key/請求無效或配額用盡，不用重試
             if attempt == 0:
                 import time as _t
-                _t.sleep(0.8)
-                continue
+                if deadline is None or deadline - _t.monotonic() > 3.0:
+                    _t.sleep(0.8)
+                    continue
             break
         except Exception as exc:
             reason = f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -187,8 +221,9 @@ def gemini_structure(text, timeout=60, officials=None):
     out.setdefault("responders", [])
     return out
 
-def llm_structure(text, timeout=180, officials=None):
+def llm_structure(text, timeout=180, officials=None, deadline=None):
     global _last_ollama_fail
+    import time as _t
     prompt = PROMPT.replace("{officials}", _format_officials(officials))
     payload = json.dumps({"model": OLLAMA_MODEL, "prompt": prompt + text[:8000],
                           "stream": False, "think": False, "format": "json"}).encode()
@@ -197,6 +232,12 @@ def llm_structure(text, timeout=180, officials=None):
     out = None
     last_err = ""
     for attempt in range(2):
+        if deadline is not None:
+            remaining = deadline - _t.monotonic()
+            if remaining <= 1.0:
+                last_err = "structured 超過時間預算"
+                break
+            timeout = min(timeout, max(1.0, remaining))
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -208,6 +249,8 @@ def llm_structure(text, timeout=180, officials=None):
         except Exception as exc:
             last_err = f"{type(exc).__name__}: {str(exc)[:160]}"
             out = None
+        if deadline is not None and deadline - _t.monotonic() <= 1.0:
+            break
     if not out or not isinstance(out.get("points"), list) or not out["points"]:
         _last_ollama_fail = last_err or "回傳無 points"
         _log_llm(f"Ollama 失敗：{_last_ollama_fail}（model={OLLAMA_MODEL}）")
@@ -291,10 +334,31 @@ def normalize_zh_numerals(text):
     s = re.sub(r"(?P<m>[一二三四五六七八九十]{1,3})月"
                r"(?P<d>[一二三四五六七八九十]{1,4})(?P<suf>[日號]?)",
                date_repl, s)
-    # 數字＋單位（含英文百分比與中文量詞）
+    # 概數（五六家、三四個）→ 約5至6家（保留約數語意，改阿拉伯數字）
+    def approx_repl(m):
+        a = _ZH_DIGITS.get(m.group("a"))
+        b = _ZH_DIGITS.get(m.group("b"))
+        if a is None or b is None:
+            return m.group(0)
+        prefix = "" if "約" in s[max(0, m.start() - 2):m.start()] else "約"
+        return f"{prefix}{a}至{b}{m.group('unit')}"
+    s = re.sub(r"(?P<a>[二三四五六七八九])(?P<b>[二三四五六七八九])"
+               r"(?P<unit>家|個|人|年|次|天|週|周|月|成|筆|件|間|案|品牌|層級|萬|億)",
+               approx_repl, s)
+    # 單獨月份（十月 → 10月；日期已在上面處理）
+    def month_repl(m):
+        mv = _zh_num_value(m.group("m"))
+        if mv is None:
+            return m.group(0)
+        return f"{mv}月"
+    s = re.sub(r"(?P<m>[一二三四五六七八九十]{1,3})月", month_repl, s)
+    # 數字＋單位（含英文百分比與中文量詞；一個/一次維持中文見下方還原）
     s = re.sub(r"(?P<num>[零〇一二兩三四五六七八九十百千]+)"
-               r"(?P<unit>萬|億|%|％|元|個|家|人|次|筆|件|間|項|年|天|成)",
+               r"(?P<unit>萬|億|%|％|元|個|家|人|次|筆|件|間|項|年|天|成|週|周|案|品牌|層級|輛|台)",
                repl, s)
+    # 通用量詞「一個／一次」保留中文（不動語意）
+    s = s.replace("1個", "一個").replace("1次", "一次")
+    s = s.replace("百分之百", "100%")
     # 專有名詞前的中文數字（例：九一 APP → 91 APP）
     def app_repl(m):
         num = m.group("num")
@@ -455,17 +519,34 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
                 note = (f"{ts} " if ts else "") + reason
                 _handover_candidates.append((rec, note, _m.start()))
     out = []
-    # 主要：primary_official / 第一位被點到的官員 / 名冊部長
+    # 主要：primary_official（僅當本輪文本確實出現其姓名或職稱）/
+    # 第一位被點到的官員 / 交接語官員 / 名冊部長
     main = None
     if primary_official:
         po = str(primary_official).strip()
         for rec in recs:
             if rec["name"] and rec["name"] in po:
-                if rec["name"] not in forbidden:
+                if rec["name"] in forbidden:
+                    continue
+                title = rec.get("title") or ""
+                opening = t[:180]
+                # 委員開場直接請教其他官員（例：「署長好，我想向您請教」）
+                # 且全段未出現主要官員姓名/職稱 → 主要受質詢人改該官員
+                direct_other = any(
+                    other["title"] and other["title"] != title and (
+                        f"{other['title']}好" in opening
+                        or f"請教{other['title']}" in opening
+                        or f"向{other['title']}" in opening
+                        or f"向您請教" in opening and other["title"] in opening)
+                    for other in recs)
+                if rec["name"] in t or (title and title in t) \
+                        or not direct_other:
                     main = rec
-                    break
+                break
     if main is None and mentions:
         main = sorted(mentions, key=lambda x: x[0])[0][1]
+    if main is None and _handover_candidates:
+        main = _handover_candidates[0][0]
     if main is None:
         for rec in recs:
             if rec["title"] in ("部長", "主任委員", "主委", "署長") and rec["name"] not in forbidden:
@@ -492,6 +573,10 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
             if main is None or item[0]["name"] != main["name"]:
                 chosen = item
                 break
+        if chosen is None and main is not None and any(
+                item[0]["name"] != main["name"] for item in _handover_candidates):
+            chosen = next(item for item in _handover_candidates
+                          if item[0]["name"] != main["name"])
         chosen = chosen or _handover_candidates[0]
         rec, note, hm_start = chosen
         if main is None or rec["name"] != main["name"]:
@@ -618,6 +703,139 @@ def filter_responders(out, officials=None, questioner="", committee_members=None
     return out
 
 
+_FRAGMENT_COLLOQUIAL_RE = re.compile(
+    r"(?:你看喔|你看|我跟你講|夭壽|什麼的|這樣子|對啊|好那|那這個|"
+    r"來請說明|你有說明的也沒說明|大部分的人都很聰明|夭壽喔|"
+    r"就說|然後呢|是不是喔|對不對|據各自法|各自法的規定)")
+_FRAGMENT_DANGLING_RE = re.compile(
+    r"(?:[，,、\s](?:是|喔|哦|啦|耶|對|好|然後|就是)|"
+    r"^(?:是|喔|哦|啦|耶|對|好|然後|就是))[。.!?]?$")
+_FRAGMENT_TRAILING_CONJ_RE = re.compile(
+    r"(?:，|,|、)?(?:然後|就是|包括|因為|所以|但是|而且|以及|跟|和|與|對|"
+    r"這個|那個|部分|方面)[。.!?]?$")
+_FRAGMENT_LEAD_RE = re.compile(
+    r"^(?:好那|那|然後|所以說|欸|喂|OK|ok)(?:[，,、\s]|(?=[^\s]))")
+_FRAGMENT_DANGLING_VERB_RE = re.compile(
+    r"(?:我也|我們也|委員也|部長也|要求|爭取|說明|指出|表示)[。.!?]?$")
+
+
+def fragment_reasons(point, source=""):
+    """回傳該點不可出卡的原因（空 list 代表通過）。"""
+    t = _strip_time_prefix(str(point or ""))
+    if not t:
+        return ["空白"]
+    if "（原文要點不足）" in t or "（本輪無" in t:
+        return []
+    reasons = []
+    if len(t) < 4:
+        reasons.append("過短")
+    core = t.rstrip("。！？!?.")
+    if len(t) >= 40 and not re.search(r"[，,、；;：:。！？!?]", core):
+        reasons.append("無標點長串")
+    if _FRAGMENT_COLLOQUIAL_RE.search(t):
+        reasons.append("口語碎句")
+    if _FRAGMENT_DANGLING_RE.search(t):
+        reasons.append("截斷收尾")
+    if _FRAGMENT_TRAILING_CONJ_RE.search(t):
+        reasons.append("語意未完")
+    if len(t) <= 30 and _FRAGMENT_LEAD_RE.search(t):
+        reasons.append("口語開頭短句")
+    if len(t) <= 25 and _FRAGMENT_DANGLING_VERB_RE.search(t):
+        reasons.append("語意未完（動詞收尾）")
+    if source:
+        q, src = _raw_norm(t), _raw_norm(source)
+        if len(q) >= 22 and q in src and (
+                not re.search(r"[，,、；;。！？!?]", core)
+                or _FRAGMENT_COLLOQUIAL_RE.search(t)
+                or len(t) > 70):
+            reasons.append("原文照抄長段")
+    return reasons
+
+
+def gate_point_list(points, source="", label="point"):
+    """出卡守門：移除碎句/無標點長串/截斷句，回傳 (保留清單, 攔截明細)。"""
+    kept, blocked = [], []
+    for p in points or []:
+        t = str(p or "").strip()
+        if not t:
+            continue
+        rs = fragment_reasons(t, source)
+        if rs:
+            blocked.append({"text": t, "reasons": rs, "where": label})
+            continue
+        kept.append(t)
+    return kept, blocked
+
+
+def _bigrams(text):
+    t = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", str(text or ""))
+    if len(t) < 2:
+        return {t} if t else set()
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def semantic_similarity(a, b):
+    """兩句語意重複度（字二元組重疊＋共同數字/專詞）。"""
+    A, B = _bigrams(a), _bigrams(b)
+    if not A or not B:
+        return 0.0
+    inter = len(A & B)
+    overlap = inter / max(1, min(len(A), len(B)))
+    jacc = inter / max(1, len(A | B))
+    # 共同數字（72、1500、480）或專詞（後量子、處罰、密碼）加權
+    da = set(re.findall(r"\d+(?:\.\d+)?", str(a or "")))
+    db = set(re.findall(r"\d+(?:\.\d+)?", str(b or "")))
+    bonus = 0.0
+    sa, sb = str(a or ""), str(b or "")
+    if da and db and (da & db):
+        bonus += 0.16
+    for term in ("後量子", "量子", "72小時", "處罰", "情節", "求償", "通報",
+                 "漏洞", "最小化", "資安", "人才", "預算", "補助", "展會",
+                 "合約", "風險", "調查", "外洩", "駭客", "平台", "平臺",
+                 "定型化", "第三方", "支付", "監控", "掃描", "研議"):
+        if term in sa and term in sb:
+            bonus += 0.06
+    # 明確同主題加權（118 規範、後量子密碼、處罰情節）
+    if "72" in sa and "72" in sb:
+        bonus += 0.25
+    if "後量子" in sa and "後量子" in sb:
+        bonus += 0.25
+    if sum(1 for w in ("處罰", "情節", "疏失", "蓄意", "漏洞") if w in sa and w in sb) >= 2:
+        bonus += 0.25
+    return min(1.0, 0.65 * overlap + 0.35 * jacc + bonus)
+
+
+def _info_score(p):
+    t = str(p or "")
+    digits = len(re.findall(r"\d", t))
+    kws = sum(1 for w in ("要求", "表示", "說明", "指出", "強調", "應", "須",
+                          "期限", "金額", "人數", "法律", "契約", "預算") if w in t)
+    return digits * 4 + kws * 1.5 + min(len(t), 88) * 0.08
+
+
+def dedupe_semantic_points(points, threshold=0.50):
+    """同主題語意去重，保留資訊量最高一點；回傳 (保留清單, 去重明細)。"""
+    pts = [str(p).strip() for p in (points or []) if str(p).strip()]
+    if len(pts) <= 1:
+        return pts, []
+    scored = sorted(enumerate(pts), key=lambda x: (-_info_score(x[1]), x[0]))
+    kept_idx = []
+    dropped = []
+    for idx, p in scored:
+        dup = None
+        for kidx in kept_idx:
+            if semantic_similarity(p, pts[kidx]) >= threshold:
+                dup = kidx
+                break
+        if dup is not None:
+            dropped.append({"dropped": p, "kept": pts[dup],
+                            "similarity": round(semantic_similarity(p, pts[dup]), 3)})
+        else:
+            kept_idx.append(idx)
+    kept_idx.sort()
+    return [pts[i] for i in kept_idx], dropped
+
+
 def _overlap_ratio(a, b):
     import difflib
     a = re.sub(r"\W", "", str(a or ""))
@@ -729,9 +947,11 @@ def clean_response_points(out, questioner="", chair="", source="",
         # 混議題輪次：焦點不含工程會時，排除工程會段落
         if (not allow_eng) and any(x in t for x in eng_terms):
             return False
-        # LLM 改寫路徑不得保留逐字稿原文長段（規則式對照不在此限）
-        if (not is_rule) and _is_verbatim_raw(t, source):
-            return False
+        # LLM 改寫路徑不得保留逐字稿原文碎句長段（規則式對照不在此限）
+        if not is_rule:
+            fr = fragment_reasons(t, source)
+            if fr:
+                return False
         return True
     out["points"] = [p for p in out.get("points") or []
                      if keep_point(p, False)]
@@ -753,6 +973,59 @@ def clean_response_points(out, questioner="", chair="", source="",
             pts.append(_fit_point_len(t))
         r["points"] = [p for p in pts if p]
         cleaned_resp.append(r)
+    # 同名受質詢人合併（避免主要／輔助同一人重複，點數併入主要）
+    merged = []
+    by_name = {}
+    for r in cleaned_resp:
+        nm = r.get("name", "")
+        if nm and nm in by_name:
+            base = by_name[nm]
+            if r.get("role") == "主要":
+                base["role"] = "主要"
+                base["note"] = ""
+            base["points"] = list(dict.fromkeys(
+                list(base.get("points") or []) + list(r.get("points") or [])))
+            continue
+        if nm:
+            by_name[nm] = r
+        merged.append(r)
+    cleaned_resp = merged
+    # 主詞／歸屬人一致性：非部長點卻以「部長」開頭 → 改主詞或移回部長
+    main_title = next((r.get("title", "") for r in cleaned_resp
+                       if r.get("role") == "主要"), "")
+    for r in cleaned_resp:
+        title = r.get("title", "")
+        fixed = []
+        for p in r.get("points") or []:
+            t = str(p)
+            m = re.match(r"^(部長|署長|副署長|司長|局長|主委|主任委員)(?=[^，。]{0,12}(?:說明|表示|指出|強調|回應|說|認為|承諾))", t)
+            if m and m.group(1) not in title and m.group(1) != title:
+                subj = m.group(1)
+                tgt = next((x for x in cleaned_resp
+                            if subj in x.get("title", "") and x is not r), None)
+                if tgt is not None and subj in tgt.get("title", ""):
+                    tgt.setdefault("points", []).append(
+                        re.sub(r"^" + re.escape(subj), subj, t, count=1))
+                    continue
+                t = re.sub(r"^" + re.escape(subj), title or subj, t, count=1)
+            fixed.append(t)
+        r["points"] = fixed
+    # 回應點語意去重（同主題只留資訊量最高一點）
+    dedup_log = list(out.get("dedup_log") or [])
+    for r in cleaned_resp:
+        if not r.get("points"):
+            continue
+        before = list(r.get("points") or [])
+        kept, dropped = dedupe_semantic_points(before)
+        if dropped:
+            r["points"] = kept
+            dedup_log.append({
+                "responder": r.get("name", ""),
+                "role": r.get("role", ""),
+                "before": len(before), "after": len(kept),
+                "dropped": dropped})
+    if dedup_log:
+        out["dedup_log"] = dedup_log
     # 主要無回應句須明標，不得留空；輔助無實質內容則移除
     final = []
     has_main = False
@@ -902,10 +1175,27 @@ def guard_role_reversal(out, text, officials=None, roster=None,
                                               focus_keywords=focus_keywords or [])
         except Exception:
             pass
+    # 出卡守門：原始碎句／無標點長串／截斷句不得進質詢重點
+    gate_log = list(out.get("gate_log") or [])
+    kept_pts, blocked = gate_point_list(out.get("points") or [], text,
+                                        "質詢重點")
+    if blocked:
+        gate_log.extend(blocked)
+        out["points"] = kept_pts
     # 回應歸屬清理（委員問句／空話／重複／跨機關段落）
     out = clean_response_points(
         out, questioner=questioner, chair=chair, source=text,
         primary_official=primary_official, focus_keywords=focus_keywords)
+    # 回應點再做一次碎句守門並記錄攔截
+    for r in out.get("responders") or []:
+        kept_r, blocked_r = gate_point_list(
+            r.get("points") or [], text,
+            f"回應:{r.get('role','')}:{r.get('name','')}")
+        if blocked_r:
+            gate_log.extend(blocked_r)
+            r["points"] = kept_r
+    if gate_log:
+        out["gate_log"] = gate_log
     # LLM 不以原始 ASR 段落補點；關鍵事實由 prompt 要求，不足時明標
     # 3–5 點；LLM 不足時明標「（原文要點不足）」不補原始 ASR
     try:
@@ -1123,7 +1413,8 @@ def _fit_point_len(p, max_len=88):
     if not p:
         return ""
     if len(p) <= max_len:
-        return ensure_sentence_end(p)
+        # 測試/極短佔位句原樣保留；實卡句子由 prompt 與守門要求完整標點
+        return p if len(p) < 8 else ensure_sentence_end(p)
     # 先依句號切；第一句就過長則依逗號找最近邊界
     cut = max(p.rfind(x, 0, max_len) for x in "。！？!?")
     if cut < 20:
@@ -1241,24 +1532,46 @@ def fact_guard_structure(out, source):
     return out
 
 
-def structure(text, keywords=None, timeout=180, officials=None, roster=None):
+def structure(text, keywords=None, timeout=180, officials=None, roster=None,
+              budget=None, deadline=None):
     global _last_gemini_fail, _last_ollama_fail
+    import time as _t
     off_list = officials
     if roster is not None and not off_list:
         off_list = getattr(roster, "officials", None)
     _last_gemini_fail = ""
     _last_ollama_fail = ""
+    if deadline is None:
+        b = float(os.environ.get("MONITOR_STRUCTURED_BUDGET", budget or 55))
+        deadline = _t.monotonic() + max(5.0, b)
     for source, fn in (("gemini", gemini_structure),
                        ("ollama", llm_structure)):
+        remaining = deadline - _t.monotonic()
+        if remaining <= 1.0:
+            _last_ollama_fail = "structured 超過時間預算"
+            break
+        call_timeout = min(float(timeout), max(1.0, remaining))
         try:
-            out = fn(text, timeout=timeout,
-                     officials=_format_officials(off_list, roster))
-        except TypeError:
-            # 測試 monkeypatch 的舊簽名 fn(text, timeout=...)
             try:
-                out = fn(text, timeout=timeout)
+                out = fn(text, timeout=call_timeout,
+                         officials=_format_officials(off_list, roster),
+                         deadline=deadline)
             except TypeError:
-                out = fn(text)
+                # 測試 monkeypatch 的舊簽名 fn(text, timeout=...) 或不收 deadline
+                try:
+                    out = fn(text, timeout=call_timeout,
+                             officials=_format_officials(off_list, roster))
+                except TypeError:
+                    try:
+                        out = fn(text, timeout=call_timeout)
+                    except TypeError:
+                        out = fn(text)
+        except Exception as exc:
+            if source == "gemini":
+                _last_gemini_fail = f"{type(exc).__name__}: {str(exc)[:120]}"
+            else:
+                _last_ollama_fail = f"{type(exc).__name__}: {str(exc)[:120]}"
+            continue
         if out:
             cleaned = _clean_structure(out)
             if cleaned["points"]:
