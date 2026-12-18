@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from .notify import Alert, format_timestamp
+from .smoothing import ensure_sentence_end
 
 KEYCHAIN_SERVICE = "gchat-webhook-url"
 ENV_NAME = "GCHAT_WEBHOOK_URL"
@@ -109,7 +110,7 @@ def build_stage1_text(alert: Alert, meeting: str,
     lines.append(f"時間：{format_timestamp(alert.start_sec)}｜委員：{who}")
     lines.append(f"議題：{'、'.join(alert.keywords) or '—'}")
     if alert.request:
-        lines.append(f"委員要求：{alert.request}")
+        lines.append(f"委員要求：{ensure_sentence_end(alert.request)}")
     if alert.deadline:
         lines.append(f"期限：{alert.deadline}")
     if include_internal and alert.divisions:
@@ -119,7 +120,8 @@ def build_stage1_text(alert: Alert, meeting: str,
         lines.append(render_text(alert.structured))
     if include_internal and alert.summary:
         lines.append("摘要：")
-        lines.extend(f"　{l}" for l in alert.summary.split("\n")[:4])
+        lines.extend(f"　{ensure_sentence_end(l)}"
+                     for l in alert.summary.split("\n")[:4] if l.strip())
     if alert.youtube_link:
         lines.append(f"<{alert.youtube_link}|回到原時間點>")
     return "\n".join(lines)

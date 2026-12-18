@@ -65,7 +65,8 @@ def ollama_summary(text: str, keywords: list[str] | None = None) -> str:
     prompt = (
         "你是立法院質詢紀錄摘要員。以下是一位委員針對數位產業署的質詢"
         f"（含官員回應）逐字稿，關鍵詞：{'、'.join(keywords or [])}。\n"
-        "請用繁體中文輸出三行，每行 20–45 字，不要加其他說明：\n"
+        "請用繁體中文輸出三行，每行 20–45 字，每行必須有標點符號"
+        "（，、。！？），不要加其他說明：\n"
         "【事件】發生什麼事或討論哪個案件\n"
         "【問題】委員指出的問題或疑慮\n"
         "【應做什麼】委員要求或建議機關做的事（沒有明確要求就寫「未提出明確要求」）\n\n"
@@ -100,10 +101,14 @@ def summarize_turn(turn: dict, keywords: list[str] | None = None) -> str:
         text = verify_and_smooth(_fix_names(text))["text"] or text
     except Exception:
         pass
+    from .smoothing import ensure_sentence_end
     out = ollama_summary(text, keywords)
     if out and "【" in out:
-        return out.replace("\n\n", "\n") + unit_note
-    return rule_summarize(text, keywords) + unit_note
+        out = "\n".join(ensure_sentence_end(line.strip())
+                        for line in out.replace("\n\n", "\n").split("\n")
+                        if line.strip())
+        return out + unit_note
+    return ensure_sentence_end(rule_summarize(text, keywords)) + unit_note
 
 
 def update_alert_summaries(store, session_id: int,
@@ -161,10 +166,16 @@ def build_combined_md(alerts: list[dict], meeting: str) -> str:
             lines.append(f"- 期限：{a['deadline']}")
         if a.get("request"):
             lines.append(f"- 要求：{a['request']}")
-        summary = a.get("summary") or "—"
-        for line in summary.split("\n"):
-            lines.append(f"- {line}" if not line.startswith("【") else
-                         f"- {line}")
+        if a.get("points") or a.get("responders"):
+            from .alert_format import render_markdown
+            lines.extend(render_markdown(
+                {"points": a.get("points") or [],
+                 "responders": a.get("responders") or [],
+                 "fallback": False}))
+        else:
+            summary = a.get("summary") or "—"
+            for line in summary.split("\n"):
+                lines.append(f"- {line}")
         if a.get("youtube_link"):
             lines.append(f"- 連結：{a['youtube_link']}")
         lines.append("")
@@ -192,8 +203,16 @@ def build_combined_html(alerts: list[dict], meeting: str) -> str:
             parts.append(f"<li>期限：{html.escape(a['deadline'])}</li>")
         if a.get("request"):
             parts.append(f"<li>要求：{html.escape(a['request'])}</li>")
-        for line in (a.get("summary") or "—").split("\n"):
-            parts.append(f"<li>{html.escape(line)}</li>")
+        if a.get("points") or a.get("responders"):
+            from .alert_format import render_markdown
+            for line in render_markdown(
+                    {"points": a.get("points") or [],
+                     "responders": a.get("responders") or [],
+                     "fallback": False}):
+                parts.append(f"<li>{html.escape(line.lstrip('- '))}</li>")
+        else:
+            for line in (a.get("summary") or "—").split("\n"):
+                parts.append(f"<li>{html.escape(line)}</li>")
         if a.get("youtube_link"):
             parts.append(f"<li>連結：{html.escape(a['youtube_link'])}</li>")
         parts.append("</ul>")
@@ -205,12 +224,20 @@ def build_combined_html(alerts: list[dict], meeting: str) -> str:
 def load_alert_rows(store, session_id: int) -> list[dict]:
     rows = store.conn.execute(
         "SELECT level, start_sec, keywords, divisions, text, youtube_link,"
-        " member, request, deadline, summary FROM alerts"
+        " member, request, deadline, summary, points, responders FROM alerts"
         " WHERE session_id = ? ORDER BY start_sec", (session_id,)).fetchall()
+    def _load(v):
+        if isinstance(v, str):
+            try:
+                return json.loads(v or "[]")
+            except Exception:
+                return []
+        return v or []
     return [{"level": r[0], "start_sec": r[1], "keywords": json.loads(r[2]),
              "divisions": json.loads(r[3]), "text": r[4], "youtube_link": r[5],
              "member": r[6], "request": r[7], "deadline": r[8],
-             "summary": r[9]} for r in rows]
+             "summary": r[9], "points": _load(r[10]),
+             "responders": _load(r[11])} for r in rows]
 
 
 def main(argv: list[str] | None = None) -> int:

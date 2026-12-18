@@ -49,6 +49,8 @@ from .notify import (Alert, ConsoleNotifier, FollowUp, format_timestamp,
                      youtube_timestamp_link)
 from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
 from .storage import Store
+from .committee import (IdentityLock, classify_role, has_dual_threshold)
+from .timing import TimingRecorder
 
 # 2026-12-16 定案：ASR 本機優先 Breeze-ASR-25（聯發科台灣華語微調
 # Whisper large-v2；Maxkuo/Breeze-ASR-25-mlx-q8 為 MLX 8-bit 直轉，
@@ -67,21 +69,43 @@ def notify_alert(notifier, alert, alert_id: int | None = None) -> None:
         notifier.notify(alert)
 
 
-def _structured(window: str, hits, enabled: bool = True) -> dict | None:
-    """即時線定版卡片：Ollama 結構化摘錄，失敗退規則式（標 fallback）。
-    MONITOR_STRUCTURED=0 或 enabled=False 可關閉（測試/無 Ollama 環境）。"""
+def _rule_structured(window: str, hits, roster=None, questioner: str = "",
+                     primary_official: str = "") -> dict:
+    from .alert_format import rule_responders, compose_summary
+    from .extract import excerpt
+    pts = [excerpt(window, list(hits or []))]
+    return {"summary": compose_summary(window, list(hits or [])),
+            "points": pts,
+            "responders": rule_responders(
+                window, getattr(roster, "officials", None) if roster else None,
+                questioner, roster=roster,
+                primary_official=primary_official),
+            "fallback": True, "source": "rule"}
+
+
+def _structured(window: str, hits, enabled: bool = True, roster=None,
+                questioner: str = "", primary_official: str = "") -> dict:
+    """即時線定版卡片：LLM 結構化摘錄，失敗退規則式（標 fallback）。
+
+    MONITOR_STRUCTURED=0 或 enabled=False 時仍產規則式分點／受質詢人，
+    確保「質詢重點」「主要／輔助」實際產出並存 DB。
+    """
     import os
     if not enabled or os.environ.get("MONITOR_STRUCTURED") == "0":
-        return None
+        return _rule_structured(window, hits, roster, questioner,
+                                primary_official)
     try:
         from .alert_format import structure
-        return structure(window, list(hits or []), timeout=60)
+        out = structure(window, list(hits or []), timeout=60, roster=roster)
+        if out is None:
+            return _rule_structured(window, hits, roster, questioner,
+                                    primary_official)
+        return out
     except Exception as exc:
         import sys
         print(f"[警告] 定版卡片產生失敗，退規則式摘錄：{exc!r}", file=sys.stderr)
-        from .extract import excerpt
-        return {"points": [excerpt(window, list(hits or []))],
-                "responders": [], "fallback": True, "source": "rule"}
+        return _rule_structured(window, hits, roster, questioner,
+                                primary_official)
 
 
 def _require(tool: str, hint: str) -> str:
@@ -367,6 +391,39 @@ class Transcriber:
         return cleaned
 
 
+def _looks_official_reply(text: str) -> bool:
+    """官員答詢開場／自稱（避免部長回答被歸到委員名下）。"""
+    raw = (text or "").strip()
+    t = re.sub(r"^[\[（(\d:：\s]+", "", raw)
+    if re.match(
+            r"^(?:謝謝委員|感謝委員|跟委員報告|報告委員|委員指教|委員好|"
+            r"是[，,、\s].{0,12}(?:報告|說明)|本署|本部|本局|本會|本處|"
+            r"我們會|我們已經|我想跟委員|我來跟委員|向委員報告)", t):
+        return True
+    head = t[:80]
+    if re.search(r"謝謝委員(?:的)?(?:提醒|提問|質詢|指教|關心|支持|建議)|"
+                 r"跟委員報告|報告委員|向委員報告|委員指教", head):
+        return True
+    return False
+
+
+def _iter_replay_segments(replay_segments):
+    """把既有 DB 的逐字段落轉成 Segment（不重跑 ASR）。"""
+    for item in replay_segments or []:
+        if isinstance(item, dict):
+            start, end = float(item["start_sec"]), float(item["end_sec"])
+            text = item.get("text") or ""
+        elif isinstance(item, (tuple, list)):
+            start, end, text = float(item[0]), float(item[1]), item[2] or ""
+        else:
+            start, end = float(item.start_sec), float(item.end_sec)
+            text = getattr(item, "text", "") or ""
+        seg = Segment(start=start, end=end,
+                      samples=np.zeros(0, dtype=np.float32))
+        seg.replay_text = text
+        yield seg
+
+
 def run_pipeline(
     chunks: Iterator[np.ndarray],
     *,
@@ -387,8 +444,15 @@ def run_pipeline(
     structured: bool = True,
     punctuate: bool = False,
     screen_tracker=None,
+    ivod_client=None,
+    timing_log: str | None = None,
+    replay_segments=None,
+    start_offset: float = 0.0,
 ) -> dict[str, int]:
     notifier = notifier or ConsoleNotifier()
+    timing = TimingRecorder(timing_log)
+    identity = IdentityLock(roster=roster, ivod=ivod_client,
+                            strip=screen_tracker)
     deduper = AlertDeduper()
     tracker = SourceTracker()
     speakers = SpeakerTracker(roster)
@@ -397,14 +461,59 @@ def run_pipeline(
         segmenter = SileroStreamSegmenter(max_seconds=25.0)
     else:
         segmenter = EnergySegmenter(threshold=vad_threshold)
-    stats = {"segments": 0, "alerts": 0}
+    stats = {"segments": 0, "alerts": 0, "turns": 0, "suppressed": 0}
     elapsed = 0.0
     previous_text = ""
-    recent: list[str] = []          # 近 3 段：抽要求/期限的上下文窗
-    recent_display: list[str] = []  # 近 3 段（顯示層：校正＋標點）給 LLM 上下文
-    unlabeled_ids: list[int] = []   # 尚未辨識委員的段（主席致謝時回填）
+    recent: list[str] = []
+    recent_display: list[str] = []
+    unlabeled_ids: list[int] = []
     clock0 = time.time()
     pending: dict | None = None
+    active_turn: dict | None = None
+    turn_pending: list[dict] = []
+    next_ivod_poll = 0.0
+    ivod_interval = (float(getattr(ivod_client, "poll_interval", 60.0))
+                     if ivod_client is not None else 60.0)
+
+    chair_name = getattr(roster, "chair", "") if roster is not None else ""
+    committee_members = []
+    if roster is not None:
+        committee_members = list(getattr(roster, "committee_members", None)
+                                 or getattr(roster, "all_members", None) or [])
+    officials = (getattr(roster, "officials", None) if roster is not None
+                 else None)
+
+    # --start-seconds 續接：沿用同一 DB 上一段委員（避免切在質詢中途）
+    if start_offset > 0:
+        try:
+            row = store.conn.execute(
+                "SELECT s.member FROM segments s"
+                " JOIN sessions ss ON ss.id = s.session_id"
+                " WHERE ss.source = (SELECT source FROM sessions WHERE id = ?)"
+                " AND s.start_sec < ? AND s.member IS NOT NULL"
+                " AND s.member NOT IN ('', '主席', '委員（未辨識）')"
+                " AND s.member != ?"
+                " ORDER BY s.start_sec DESC LIMIT 1",
+                (session_id, start_offset, chair_name)).fetchone()
+            if row and row[0]:
+                speakers.member = row[0]
+                speakers.turn_member = row[0]
+        except Exception:
+            pass
+
+    def poll_ivod(t: float) -> None:
+        nonlocal next_ivod_poll
+        if ivod_client is None:
+            return
+        if t + 1e-6 >= next_ivod_poll:
+            with timing.measure("ivod_poll", start_sec=t):
+                try:
+                    ivod_client.poll(t)
+                except Exception as exc:
+                    import sys as _sys
+                    print(f"[IVOD發言名單] 輪詢失敗，沿用舊訊號：{exc!r}",
+                          file=_sys.stderr)
+            next_ivod_poll = t + max(10.0, ivod_interval)
 
     def flush_followup(now_sec: float) -> None:
         nonlocal pending
@@ -419,179 +528,389 @@ def run_pipeline(
         pending = None
 
     def is_official(text: str) -> bool:
-        return bool(__import__("re").search(
+        return _looks_official_reply(text) or bool(__import__("re").search(
             r"跟委員報告|報告委員|謝謝委員|委員指教|本署|本部|我們會|"
             r"我們已經|我們現在|我們的|我想|實際|大概|應該", text))
 
+    def record_suppressed(start, member, role, match, reason):
+        try:
+            store.suppress_segment(
+                session_id, start, member or "", role,
+                list(match.all_hits) if match else [], reason)
+            stats["suppressed"] = stats.get("suppressed", 0) + 1
+        except Exception:
+            pass
+
+    def merge_match_into_turn(turn: dict, match, segment_id, start, display):
+        if not turn["alerted"]:
+            turn["alerted"] = True
+            turn["level"] = match.level
+            turn["source"] = match.source
+            turn["reason"] = match.reason or ""
+            turn["alert_segment_id"] = segment_id
+            turn["first_display"] = display
+            turn["start_sec"] = turn.get("start_sec", start)
+            turn["keywords"] = list(match.all_hits)
+            turn["divisions"] = list(match.divisions)
+        else:
+            if match.level == "red":
+                turn["level"] = "red"
+            for k in match.all_hits:
+                if k not in turn["keywords"]:
+                    turn["keywords"].append(k)
+            for d in match.divisions:
+                if d not in turn["divisions"]:
+                    turn["divisions"].append(d)
+            if match.source == "questioning":
+                turn["source"] = "questioning"
+            if not turn.get("reason") and match.reason:
+                turn["reason"] = match.reason
+
+    def flush_turn() -> None:
+        nonlocal active_turn, pending
+        turn = active_turn
+        active_turn = None
+        if not turn:
+            return
+        member = turn.get("member") or ""
+        role = turn.get("role") or "member"
+        start_sec = turn.get("start_sec") or 0.0
+        last_sec = turn.get("last_sec") or start_sec
+        items = [(t, x) for t, x in turn.get("texts") or [] if x]
+        context_plain = " ".join(x for _, x in items).strip()
+        tid = turn.get("turn_id")
+        if tid:
+            store.update_committee_turn(
+                tid, end=last_sec,
+                evidence=__import__("json").dumps(
+                    turn.get("evidence") or {}, ensure_ascii=False))
+        should_card = bool(role == "member" and turn.get("alerted")
+                           and context_plain)
+        if should_card:
+            kws = list(turn.get("keywords") or [])
+            level = turn.get("level") or "yellow"
+            link = (youtube_timestamp_link(source_url,
+                                           start_sec + time_offset)
+                    if source_url else None)
+            request = turn.get("request") or extract_request(context_plain)
+            deadline = turn.get("deadline") or extract_deadline(context_plain)
+            screen_note = turn.get("screen_note") or ""
+            display = context_plain[:4000]
+            timed_context = "\n".join(
+                f"[{format_timestamp(t + time_offset)}] {x}"
+                for t, x in items)
+            with timing.measure("structured", start_sec=start_sec,
+                                member=member):
+                structured_out = _structured(
+                    mask_uncertain_units(timed_context or context_plain),
+                    kws, structured, roster=roster, questioner=member,
+                    primary_official=official)
+                if structured_out:
+                    _correct_structure(structured_out, keywords.corrections)
+                    from .alert_format import guard_role_reversal
+                    guard_role_reversal(
+                        structured_out, timed_context or context_plain,
+                        officials=officials, roster=roster,
+                        questioner=member, chair=chair_name,
+                        primary_official=official,
+                        focus_keywords=kws)
+            from .alert_format import compose_summary
+            summary = compose_summary(context_plain, kws, structured_out)
+            flags = flag_uncertain_units(context_plain)
+            if flags:
+                summary = ((summary or "") +
+                           f"【數字單位待核對：{'、'.join(flags)}】").strip()
+            if screen_note:
+                summary = ((summary or "") + " " + screen_note).strip()
+            if punctuate and summary:
+                from .smoothing import ensure_punctuation
+                summary = ensure_punctuation(summary)
+            with timing.measure("persist_card", start_sec=start_sec,
+                                member=member):
+                alert_id = store.add_alert(
+                    session_id, turn.get("alert_segment_id"),
+                    level, start_sec, kws,
+                    list(turn.get("divisions") or []),
+                    display, link, source=turn.get("source") or "unknown",
+                    reason=turn.get("reason") or None,
+                    member=member or None,
+                    request=request or None, deadline=deadline or None,
+                    summary=summary or None,
+                    points=(structured_out or {}).get("points"),
+                    responders=(structured_out or {}).get("responders"))
+            src = (structured_out or {}).get("source") or "rule"
+            print(f"[LLM] 提醒 #{alert_id} [{format_timestamp(start_sec)}] "
+                  f"摘錄來源：{src}", file=__import__("sys").stderr)
+            alert = Alert(level=level, start_sec=start_sec, text=display,
+                          keywords=kws,
+                          divisions=list(turn.get("divisions") or []),
+                          youtube_link=link,
+                          source=turn.get("source") or "unknown",
+                          reason=turn.get("reason") or "", member=member,
+                          request=request or "", deadline=deadline or "",
+                          official=official, summary=summary or "",
+                          structured=structured_out)
+            with timing.measure("notify", start_sec=start_sec, member=member):
+                notify_alert(notifier, alert, alert_id)
+            stats["alerts"] += 1
+            if tid:
+                store.update_committee_turn(tid, card_id=alert_id,
+                                            card_start=start_sec,
+                                            reason="card")
+            print(f"[一人一卡] {member} [{format_timestamp(start_sec)}–"
+                  f"{format_timestamp(last_sec)}] 合併成 1 張卡"
+                  f"（{len(items)} 段、{len(kws)} 個關鍵詞）",
+                  file=__import__("sys").stderr)
+            if followup_seconds > 0:
+                pending = {"alert": alert,
+                           "deadline": last_sec + followup_seconds,
+                           "lines": [], "member": member,
+                           "at": last_sec + followup_seconds}
+            if latency_log:
+                now = time.time()
+                latency = now - clock0 - last_sec
+                with open(latency_log, "a", encoding="utf-8") as fh:
+                    fh.write(f"{now:.3f},{last_sec:.2f},{latency:.2f},"
+                             f"{level},{member}\n")
+        else:
+            reason = turn.get("reason") or (
+                "no_alert_match" if role == "member" else f"role_{role}")
+            if tid:
+                store.update_committee_turn(tid, reason=reason)
+
     def handle(segment: Segment) -> None:
-        nonlocal previous_text, pending
+        nonlocal previous_text, pending, active_turn, turn_pending
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
-        text = transcriber.transcribe(segment) if transcriber else ""
+        poll_ivod(segment.start)
+        replay_text = getattr(segment, "replay_text", None)
+        if replay_text is not None:
+            text = replay_text
+        else:
+            text = transcriber.transcribe(segment) if transcriber else ""
         match = (match_with_context(previous_text, text, keywords,
                                     tracker=tracker) if text else None)
-        # 顯示層：先套校正表（書發部→數發部、生根計畫→深耕計畫…），
-        # 提醒段落再加標點（LLM）；原文（segments）維持原樣
         display = apply_corrections(text, keywords.corrections) if text else text
         if text and match and match.is_alert and punctuate:
-            from .smoothing import punctuate as _punctuate
-            display = _punctuate(display)
+            from .smoothing import ensure_punctuation
+            display = ensure_punctuation(display)
         if text:
             previous_text = text
-        if text:
             recent.append(text)
             del recent[:-3]
             recent_display.append(display)
             del recent_display[:-3]
         if text:
             fields = extract_fields(text, speakers)
-            # v11 fix: 摘要/要求/期限只取本段（≥20 字），短段才帶前一段；
-            # 舊版固定近 3 段 → 摘要會沿用上一位委員的話。
             window = display if len(display) >= 20 else " ".join(recent[-2:])
             fields["request"] = extract_request(window)
             fields["deadline"] = extract_deadline(window)
             fields["summary"] = summarize(window, match.all_hits
                                           if match else None)
-            unit_flags = flag_uncertain_units(display)
-            if unit_flags:
-                fields["summary"] = (
-                    (fields.get("summary") or "") +
-                    f"【數字單位待核對：{'、'.join(unit_flags)}】").strip()
-                import sys as _sys
-                print(f"[數字護欄] 單位待核對：{'、'.join(unit_flags)}",
-                      file=_sys.stderr)
         else:
             fields = {"member": speakers.member, "request": "",
                       "deadline": "", "summary": ""}
-        # 影像截圖輔助辨識：畫面名牌與唱名仲裁（衝突連續截圖取證，
-        # 1 分鐘持續一致依截圖修正，否則標待核對）
+
+        voice_member = fields.get("member") or ""
+        is_chair_turn = bool(getattr(speakers, "is_chair_turn", False))
+        is_official_turn = bool(getattr(speakers, "is_official_turn", False))
+        role = classify_role(voice_member, roster,
+                             is_chair_turn=is_chair_turn,
+                             is_official_turn=is_official_turn)
         fields["screen_note"] = ""
-        if screen_tracker is not None:
-            from .screen_tracker import detect_handover
-            try:
-                member, note = screen_tracker.arbitrate_at(
-                    segment.start, fields.get("member") or "", text)
-            except TypeError:
-                member, note = screen_tracker.arbitrate_at(
-                    segment.start, fields.get("member") or "")
-            fields["member"] = member
-            fields["screen_note"] = note
-            if "待核對" in note or "依截圖修正" in note:
-                print(f"[畫面辨識] {note}（t={segment.start:.0f}s）",
-                      file=__import__("sys").stderr)
-            handover = detect_handover(
-                text, getattr(roster, "officials", None))
-            if handover:
-                fields["screen_note"] = (
-                    fields["screen_note"] +
-                    f" 答詢交接：{handover}").strip()
-        if (pending and text and is_official(text)
-                and (fields.get("member") or "") == pending.get("member", "")):
-            from .extract import summarize as _sum
-            ftxt = text
-            if punctuate:
-                from .smoothing import punctuate as _punctuate
-                ftxt = _punctuate(text)
-            bullet = _sum(ftxt, None, limit=70)
-            if bullet:
-                pending["lines"].append(bullet)
+        evidence = {}
+        # 影像姓名條與唱名仲裁（identity 內部已走姓名條 60 秒一致優先；
+        # 舊介面 screen_tracker.arbitrate_at 由 IdentityLock 相容處理）
+        with timing.measure("identity", start_sec=segment.start):
+            if text and role in ("member", "unknown"):
+                member, note, ev = identity.resolve(
+                    segment.start, voice_member, text)
+                evidence = ev or {}
+                fields["screen_note"] = note or ""
+                if member:
+                    fields["member"] = member
+                role = classify_role(
+                    fields.get("member"), roster,
+                    is_chair_turn=False,
+                    is_official_turn=bool(ev.get("respondent") and
+                                          voice_member.startswith("官員")))
+                # 無名冊（舊測試/尚未載入）沿用舊行為：未辨識仍可通報
+                if role == "unknown" and roster is None and fields.get("member"):
+                    role = "member"
+                if role == "member" and _looks_official_reply(text):
+                    role = "official"
+                    resp = identity.respondent_at(segment.start)
+                    fields["member"] = f"官員：{resp}".strip("：") if resp else "官員"
+                if role == "member" and chair_name and (
+                        fields.get("member") == chair_name) and is_chair_turn:
+                    role = "chair"
+            elif text and role == "chair":
+                # 議事段：仍讀姓名條備詢者/交接語，但不把主席程序段變成委員卡
+                _q, respondent = "", ""
+                if screen_tracker is not None:
+                    try:
+                        _q, respondent = identity.respondent_at(segment.start), ""
+                        _q, respondent, _c, _r = screen_tracker.pair_at(segment.start)
+                    except Exception:
+                        respondent = ""
+                if respondent:
+                    fields["screen_note"] = f"姓名條備詢者：{respondent}"
+                evidence = {"voice": voice_member, "role": "chair"}
+            elif text and role == "official":
+                evidence = {"voice": voice_member, "role": "official"}
+        fields["identity_evidence"] = evidence
+        if not fields.get("screen_note"):
+            fields["screen_note"] = ""
+        if text and fields["screen_note"] and (
+                "待核對" in fields["screen_note"]
+                or "不一致" in fields["screen_note"]
+                or "依截圖修正" in fields["screen_note"]
+                or "IVOD" in fields["screen_note"]):
+            print(f"[身分鎖定] {fields['screen_note']}（t={segment.start:.0f}s）",
+                  file=__import__("sys").stderr)
+
         level = match.level if match else "none"
         suspect = bool(getattr(transcriber, "last_suspect", False))
-        segment_id = store.add_segment(
-            session_id, segment.start, segment.end, text, level,
-            source=match.source if match else "unknown",
-            member=fields["member"] or None, suspect=suspect)
+        with timing.measure("persist_segment", start_sec=segment.start):
+            segment_id = store.add_segment(
+                session_id, segment.start, segment.end, text, level,
+                source=match.source if match else "unknown",
+                member=fields["member"] or None, suspect=suspect)
+        stats["segments"] += 1
         m_now = fields.get("member") or ""
-        if m_now in ("委員（未辨識）", "主席", ""):
-            unlabeled_ids.append(segment_id)
-            if len(unlabeled_ids) > 40:
-                del unlabeled_ids[:-40]
-        else:
-            unlabeled_ids.clear()
         thanked = getattr(speakers, "just_thanked", None)
         if thanked:
             speakers.just_thanked = None
             if unlabeled_ids:
                 store.relabel_member(unlabeled_ids, thanked)
                 unlabeled_ids.clear()
-        stats["segments"] += 1
         stamp = format_timestamp(segment.start)
         if text:
             print(f"[{stamp}] {text}")
         else:
             print(f"[{stamp}] （語音段 {segment.duration:.1f}s，未轉錄）")
-        if match and match.is_alert and deduper.should_alert(match, segment.start):
-            link = (youtube_timestamp_link(source_url,
-                                           segment.start + time_offset)
-                    if source_url else None)
-            alert_id = store.add_alert(session_id, segment_id, match.level,
-                                       segment.start, match.all_hits,
-                                       match.divisions, display, link,
-                                       source=match.source,
-                                       reason=match.reason or None,
-                                       member=fields["member"] or None,
-                                       request=fields["request"] or None,
-                                       deadline=fields["deadline"] or None,
-                                       summary=((fields.get("summary") or "") + (" " + fields["screen_note"] if fields.get("screen_note") else "")).strip() or None)
-            context = " ".join(recent_display[-3:]) or display
-            structured_out = _structured(
-                mask_uncertain_units(context), match.all_hits, structured)
-            if structured_out:
-                _correct_structure(structured_out, keywords.corrections)
-            if structured_out and roster is not None:
-                from .alert_format import filter_responders
-                filter_responders(structured_out,
-                                  getattr(roster, "officials", []))
-            if structured_out:
-                import sys as _sys
-                print(f"[LLM] 提醒 #{alert_id} [{stamp}] 摘錄來源："
-                      f"{structured_out.get('source', 'unknown')}",
-                      file=_sys.stderr)
-            notify_alert(notifier,
-                         Alert(level=match.level, start_sec=segment.start,
-                               text=display, keywords=match.all_hits,
-                               divisions=match.divisions, youtube_link=link,
-                               source=match.source, reason=match.reason,
-                               member=fields["member"],
-                               request=fields["request"],
-                               deadline=fields["deadline"],
-                               official=official,
-                               summary=fields.get("summary", ""),
-                               structured=structured_out),
-                         alert_id)
-            stats["alerts"] += 1
-            if followup_seconds > 0:
-                pending = {"alert": Alert(
-                    level=match.level, start_sec=segment.start, text=display,
-                    keywords=match.all_hits, divisions=match.divisions,
-                    youtube_link=link, source=match.source,
-                    reason=match.reason, official=official,
-                    member=fields["member"]), "deadline":
-                    segment.start + followup_seconds, "lines": [],
-                    "member": fields.get("member") or "",
-                    "at": segment.start + followup_seconds}
-            if latency_log:
-                now = time.time()
-                latency = now - clock0 - segment.start
-                with open(latency_log, "a", encoding="utf-8") as fh:
-                    fh.write(f"{now:.3f},{segment.start:.2f},{latency:.2f},"
-                             f"{match.level},{fields.get('member') or ''}\n")
 
-    for chunk in chunks:
-        # 先依目前媒體時間抽影格（第一塊 elapsed=0 → 抽開頭一格），
-        # 讓每個語音段開始時已有對應時間的姓名條訊號
-        if screen_tracker is not None:
-            advance = getattr(screen_tracker, "advance_to", None)
-            if callable(advance):
-                advance(elapsed)
-        elapsed += len(chunk) / SAMPLE_RATE
-        for segment in segmenter.feed(chunk):
-            handle(segment)
-        if max_seconds and elapsed >= max_seconds:
-            break
-    for segment in segmenter.flush():
-        handle(segment)
+        # --- 一人一卡回合合併與角色抑制 ---------------------------------
+        if role == "member" and text:
+            if active_turn is not None and active_turn.get("member") != m_now:
+                flush_turn()
+                turn_pending = []
+            if active_turn is None:
+                tid = store.record_committee_turn(
+                    session_id, m_now, role, segment.start, segment.end,
+                    reason="in_progress",
+                    evidence=__import__("json").dumps(
+                        evidence, ensure_ascii=False))
+                active_turn = {
+                    "member": m_now, "role": role, "turn_id": tid,
+                    "start_sec": segment.start, "last_sec": segment.end,
+                    "texts": [], "keywords": [], "divisions": [],
+                    "level": "none", "source": "unknown", "reason": "",
+                    "request": "", "deadline": "", "screen_note": "",
+                    "alerted": False, "alert_segment_id": None,
+                    "first_display": "", "evidence": evidence,
+                }
+            # 同一委員中間夾的未辨識/主席段：併回同一回合的文字脈絡
+            for p in turn_pending:
+                if p.get("display"):
+                    active_turn["texts"].append((p["start"],
+                                                 p["display"]))
+            turn_pending = []
+            active_turn["last_sec"] = segment.end
+            if fields.get("screen_note"):
+                active_turn["screen_note"] = fields["screen_note"]
+            if fields.get("request"):
+                active_turn["request"] = fields["request"]
+            if fields.get("deadline"):
+                active_turn["deadline"] = fields["deadline"]
+            if display:
+                active_turn["texts"].append((segment.start, display))
+            dual_ok = bool(match and match.is_alert
+                           and has_dual_threshold(match, role))
+            if dual_ok:
+                merge_match_into_turn(active_turn, match, segment_id,
+                                      segment.start, display)
+            elif match and match.is_alert:
+                record_suppressed(segment.start, m_now, role, match,
+                                  "dual_threshold_fail")
+        elif role == "official" and text:
+            if active_turn is not None:
+                active_turn["last_sec"] = segment.end
+                active_turn["texts"].append((segment.start, display))
+                if fields.get("screen_note"):
+                    active_turn["screen_note"] = fields["screen_note"]
+                if pending and pending.get("member") == active_turn.get("member") \
+                        and is_official(text):
+                    bullet = summarize(text, None, limit=70)
+                    if bullet:
+                        pending["lines"].append(bullet)
+            elif match and match.is_alert:
+                record_suppressed(segment.start, m_now, role, match,
+                                  "role_official")
+        else:
+            # 主席／報告／程序／未辨識：不產質詢卡；記錄抑制理由
+            if match and match.is_alert:
+                record_suppressed(segment.start, m_now, role, match,
+                                  f"role_{role}")
+            if active_turn is not None and text:
+                turn_pending.append({"start": segment.start,
+                                     "display": display,
+                                     "fields": dict(fields)})
+            if thanked and active_turn is not None \
+                    and active_turn.get("member") == thanked:
+                flush_turn()
+                turn_pending = []
+        if m_now in ("委員（未辨識）", "", "主席") or role == "unknown":
+            unlabeled_ids.append(segment_id)
+            if len(unlabeled_ids) > 40:
+                del unlabeled_ids[:-40]
+        elif role == "member":
+            unlabeled_ids.clear()
 
+    if replay_segments is not None:
+        for segment in _iter_replay_segments(replay_segments):
+            if screen_tracker is not None:
+                advance = getattr(screen_tracker, "advance_to", None)
+                if callable(advance):
+                    advance(segment.start)
+            with timing.measure("segment_process", start_sec=segment.start):
+                handle(segment)
+            if (active_turn is not None and segment.end
+                    > active_turn["last_sec"] + 90.0):
+                flush_turn()
+                turn_pending = []
+    else:
+        for chunk in chunks:
+            if screen_tracker is not None:
+                advance = getattr(screen_tracker, "advance_to", None)
+                if callable(advance):
+                    advance(elapsed + start_offset)
+            elapsed += len(chunk) / SAMPLE_RATE
+            for segment in segmenter.feed(chunk):
+                segment.start += start_offset
+                segment.end += start_offset
+                with timing.measure("segment_process",
+                                    start_sec=segment.start):
+                    handle(segment)
+            if (active_turn is not None
+                    and elapsed + start_offset > active_turn["last_sec"] + 90.0):
+                flush_turn()
+                turn_pending = []
+            if max_seconds and elapsed >= max_seconds:
+                break
+        for segment in segmenter.flush():
+            segment.start += start_offset
+            segment.end += start_offset
+            with timing.measure("segment_process", start_sec=segment.start):
+                handle(segment)
+    flush_turn()
+    try:
+        recon = store.reconcile_committee_turns(session_id)
+        stats["turns"] = recon.get("turns", 0)
+        stats["turns_reconciled"] = recon.get("reconciled", 0)
+    except Exception as exc:
+        import sys as _sys
+        print(f"[警告] 輪次對帳失敗：{exc!r}", file=_sys.stderr)
     flush_followup(10 ** 9)
     if stats["segments"] == 0:
         raise RuntimeError(
@@ -687,6 +1006,30 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                        request=fields["request"] or None,
                                        deadline=fields["deadline"] or None,
                                        summary=fields.get("summary") or None)
+            structured_out = _structured(
+                window, match.all_hits, True, roster=roster,
+                questioner=fields.get("member") or "",
+                primary_official=official)
+            if structured_out:
+                _correct_structure(structured_out, keywords.corrections)
+                from .alert_format import guard_role_reversal
+                guard_role_reversal(
+                    structured_out, window,
+                    officials=(getattr(roster, "officials", None)
+                               if roster is not None else None),
+                    roster=roster, questioner=fields.get("member") or "",
+                    chair=(getattr(roster, "chair", "") if roster else ""),
+                    primary_official=official,
+                    focus_keywords=list(match.all_hits or []))
+            alert_id_update = store.conn.execute(
+                "UPDATE alerts SET points = ?, responders = ? WHERE id = ?",
+                (__import__("json").dumps(
+                    (structured_out or {}).get("points") or [],
+                    ensure_ascii=False),
+                 __import__("json").dumps(
+                    (structured_out or {}).get("responders") or [],
+                    ensure_ascii=False), alert_id))
+            store.conn.commit()
             notify_alert(notifier,
                          Alert(level=match.level, start_sec=start, text=text,
                                keywords=match.all_hits,
@@ -697,7 +1040,7 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                deadline=fields["deadline"],
                                official=official,
                                summary=fields.get("summary", ""),
-                               structured=_structured(window, match.all_hits)),
+                               structured=structured_out),
                          alert_id)
             stats["alerts"] += 1
             if latency_log:
