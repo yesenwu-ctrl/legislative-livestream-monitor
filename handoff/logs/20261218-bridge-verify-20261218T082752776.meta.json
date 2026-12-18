@@ -1,0 +1,30 @@
+{
+  "task": "20261218-bridge-verify",
+  "status": "待評分",
+  "start": "2026-12-18T08:27:52.776+08:00",
+  "end": "2026-12-18T08:28:05.852+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 6,
+    "max_cost": 0.5,
+    "timeout": 120
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 4,
+  "cost_usd": 0.000546,
+  "duration_sec": 10.161,
+  "main_sha_before": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "main_sha_after": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/20261218-bridge-verify",
+  "task_branch": "handoff-task/20261218-bridge-verify",
+  "outbox_files": [
+    "20261218-bridge-verify/report.md"
+  ],
+  "json_logs": [
+    "handoff/logs/20261218-bridge-verify-20261218T082752776-pi-events-attempt1.jsonl",
+    "handoff/logs/20261218-bridge-verify-20261218T082752776-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
