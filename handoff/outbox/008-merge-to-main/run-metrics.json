@@ -1,0 +1,54 @@
+{
+  "main_new_commit": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "main_merge_commit": "a0f03b85c21f194e71e85da14b7649025960fecb",
+  "task_branch": "handoff-task/008-merge-to-main",
+  "code_fix_commit": "bb0abef",
+  "source_branches": {
+    "handoff-task/002a-identity-points": "7468073",
+    "handoff-task/002b-signal-readable": "9b2dcca",
+    "handoff-task/004-readable-attribution": "152a7aa",
+    "handoff-task/005-readable-attribution-v2": "5eefcac",
+    "handoff-task/006-residual-fixes": "bc4a3d4"
+  },
+  "tests": {
+    "pre_merge": {
+      "tests": 300,
+      "result": "OK",
+      "time": "97.048s"
+    },
+    "post_fix": {
+      "tests": 305,
+      "result": "OK",
+      "time": "94.331s"
+    }
+  },
+  "regression_1118": {
+    "segments": 651,
+    "unidentified": 33,
+    "unidentified_rate": 0.0507,
+    "cards": 9,
+    "members_with_cards": 9,
+    "one_card_per_member_rate": 1.0,
+    "suppressed": 25,
+    "dual_threshold_fail": 0,
+    "structured_max_ms": 18031,
+    "timing_rows": 1989,
+    "timing_complete": 1989,
+    "timing_rate": 1.0
+  },
+  "regression_rule_fallback": {
+    "segments": 651,
+    "unidentified": 33,
+    "unidentified_rate": 0.0507,
+    "cards": 9,
+    "one_card_per_member_rate": 1.0
+  },
+  "regression_91app": {
+    "cards": 1,
+    "fact_diffs": 0,
+    "timing_rows": 133,
+    "timing_complete": 133,
+    "timing_rate": 1.0,
+    "note": "fresh LLM 摘要含1329品牌/480萬消費者/約280萬次入侵/林宜敬/黃雅萍，無錯寫或新增；10月16日原文作10月16號，本次LLM 3點摘要未逐字列入（未列入非差異），005/006定稿基準卡仍保留。"
+  }
+}
