@@ -1,0 +1,258 @@
+{
+  "task": "006-residual-fixes",
+  "code_commit": "da9e257",
+  "cross_card": {
+    "findings": 1,
+    "rows": 1,
+    "fact_check_marked_rows": 2,
+    "marked_cards": [
+      "賴士葆",
+      "黃健豪"
+    ],
+    "marked_status": {
+      "賴士葆/跨卡矛盾待核對": 1,
+      "黃健豪/跨卡矛盾待核對": 1
+    }
+  },
+  "attribution": {
+    "rows": 46,
+    "fixed_window_before": 33,
+    "fixed_window_before_rate": 0.7174,
+    "fixed_window_after_source": 0,
+    "fixed_window_after_evidence": 0,
+    "fixed_window_after_rate": 0.0,
+    "template_basis_before": 46,
+    "template_basis_after": 0,
+    "evidence_types": {
+      "chair_rollcall": 23,
+      "strip_hit": 23
+    }
+  },
+  "fact_check": {
+    "rows": 163,
+    "status_counts": {
+      "一致": 154,
+      "跨卡矛盾待核對": 2,
+      "原文如此、待確認": 3,
+      "校正": 3,
+      "移除": 1
+    },
+    "diffs": 0,
+    "app_diffs": 0,
+    "app_rows": 30
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1989,
+      "complete": 1989,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 17775,
+          "line": 449
+        },
+        {
+          "member": "洪孟楷",
+          "duration_ms": 17895,
+          "line": 612
+        },
+        {
+          "member": "林俊憲",
+          "duration_ms": 14154,
+          "line": 958
+        },
+        {
+          "member": "許智傑",
+          "duration_ms": 14870,
+          "line": 1205
+        },
+        {
+          "member": "邱若華",
+          "duration_ms": 24765,
+          "line": 1311
+        },
+        {
+          "member": "賴士葆",
+          "duration_ms": 15851,
+          "line": 1573
+        },
+        {
+          "member": "黃健豪",
+          "duration_ms": 13308,
+          "line": 1697
+        },
+        {
+          "member": "李昆澤",
+          "duration_ms": 10201,
+          "line": 1902
+        },
+        {
+          "member": "王安祥",
+          "duration_ms": 12175,
+          "line": 1957
+        }
+      ],
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9
+      }
+    },
+    "timing-1118-rule-fallback.csv": {
+      "rows": 1989,
+      "complete": 1989,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 2,
+          "line": 449
+        },
+        {
+          "member": "洪孟楷",
+          "duration_ms": 2,
+          "line": 612
+        },
+        {
+          "member": "林俊憲",
+          "duration_ms": 2,
+          "line": 958
+        },
+        {
+          "member": "許智傑",
+          "duration_ms": 2,
+          "line": 1205
+        },
+        {
+          "member": "邱若華",
+          "duration_ms": 2,
+          "line": 1311
+        },
+        {
+          "member": "賴士葆",
+          "duration_ms": 2,
+          "line": 1573
+        },
+        {
+          "member": "黃健豪",
+          "duration_ms": 2,
+          "line": 1697
+        },
+        {
+          "member": "李昆澤",
+          "duration_ms": 2,
+          "line": 1902
+        },
+        {
+          "member": "王安祥",
+          "duration_ms": 2,
+          "line": 1957
+        }
+      ],
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9
+      }
+    },
+    "timing-91app.csv": {
+      "rows": 133,
+      "complete": 133,
+      "rate": 1.0,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ],
+      "structured": [
+        {
+          "member": "萬美玲",
+          "duration_ms": 13759,
+          "line": 132
+        }
+      ],
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1
+      }
+    }
+  },
+  "signal": {
+    "denominator": 13,
+    "relevant": 9,
+    "missed": 0,
+    "fp": 0
+  },
+  "suppressed": {
+    "rows": 25,
+    "reasons": {
+      "role_chair": 21,
+      "role_unknown": 2,
+      "role_official": 1,
+      "invite_only": 1
+    },
+    "dual_threshold_fail": 0
+  },
+  "subject_scan": {
+    "rows": 46,
+    "results": {
+      "一致": 46
+    }
+  },
+  "regression": {
+    "no_response_markers": 0,
+    "app_baseline_ok": true,
+    "max_structured_ms": 24765,
+    "final_gate_blocked": 0
+  },
+  "tests": {
+    "suites_run": 1,
+    "tests": 300,
+    "ok": true
+  }
+}

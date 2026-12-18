@@ -1,0 +1,2 @@
+attempt,start,end,turns,cost_usd,status,limits,source
+attempt_current,2026-12-18T23:34:07.443+08:00,,,,執行中（報告產出時；最終結算見 bridge meta/STATUS）,"max_turns=80,max_cost_usd=2,timeout_sec=3600",bridge.log 23:34:07 TASK START 006-residual-fixes
