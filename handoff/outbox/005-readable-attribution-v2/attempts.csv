@@ -1,0 +1,5 @@
+attempt,start,end,turns,cost_usd,status,source
+attempt1,2026-12-18T22:02:47.524+08:00,2026-12-18T22:20:39.065+08:00,51,0.1054,失敗（max-turns 51>50）,bridge.log 005 22:02 run attempt1
+attempt2,2026-12-18T22:20:39.484+08:00,2026-12-18T22:39:16.773+08:00,51,0.083968,失敗（max-turns 51>50）,005-readable-attribution-v2-20261218T220247524.meta.json（attempt=2）
+attempt3_current,2026-12-18T22:49:21.782+08:00,,,,執行中（本報告產出時）,"bridge.log 22:49 TASK START（max_turns=80, timeout=3600）；最終結算見 bridge meta/STATUS"
+total_settled,,,102,0.189368,已結算 attempt1+attempt2,attempt1+attempt2；不含 attempt3_current
