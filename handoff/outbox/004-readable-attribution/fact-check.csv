@@ -1,0 +1,5 @@
+case,checked_items,diffs,diff_items,notes
+headline,51,1,"[[""林俊憲"", ""num/date"", ""2350筆""]]",role_reversal=0; bad_resp=[]
+rule_fallback,65,0,[],role_reversal=0; bad_resp=[]
+91app,11,3,"[""01"", ""59"", ""22""]",role_reversal=0; bad_resp=[]
+91app_baseline,6,1,"[""1329""]",

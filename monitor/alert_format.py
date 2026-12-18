@@ -63,6 +63,9 @@ PROMPT = (
     "summary 必須讀完整段逐字稿後「濃縮」成 2–3 句連貫完整的摘要，涵蓋委員主要在講什麼、關鍵數字/要求與官員回應；"
     "不得照抄原文某一句片段、不得用「…」中斷、不得寫到一半就停、不得只寫開場白，每句都要有標點。"
     "受質詢人只能是官員名冊內的官員；委員、主席不得列為受質詢人；部長/官員的回答不得寫成委員的質詢重點。"
+    "受質詢人的 points 只能寫該官員實際說出的實質回答，不得抄委員的提問句、不得寫「來請說明」「你有說明的也沒說明」這類無內容短句；"
+    "若該官員沒有實質回答，points 必須是空陣列；同一句不得同時出現在質詢重點與回應。"
+    "質詢重點每點不得超過80字，不得把多段原文用分號串成一點；每點必須是改寫後的完整句並有標點。"
     "若逐字稿只出現職稱（例如「請副署長說明」），用官員名冊對應姓名與職稱。"
     "responders 只能有一位 role=主要（首先答詢者），其餘皆為輔助；輔助 note 必須用逐字稿行首 [HH:MM:SS] 標出交接時間並引原話，"
     "例如「02:01:06 部長說『請副署長說明』後接手」。"
@@ -607,6 +610,97 @@ def filter_responders(out, officials=None, questioner="", committee_members=None
     return out
 
 
+def _overlap_ratio(a, b):
+    import difflib
+    a = re.sub(r"\W", "", str(a or ""))
+    b = re.sub(r"\W", "", str(b or ""))
+    if not a or not b:
+        return 0.0
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def clean_response_points(out, questioner="", chair="", source="",
+                          primary_official="", focus_keywords=None):
+    """受質詢人回應句歸屬護欄：去委員問句／空話／重複／跨機關段落。"""
+    if not out:
+        return out
+    member_pts = [str(x) for x in (out.get("points") or []) if str(x).strip()]
+    is_rule = bool(out.get("fallback")) or out.get("source") == "rule"
+    kws = [str(k) for k in (focus_keywords or []) if str(k).strip()]
+    eng_terms = ("工程會", "公共工程", "採購法", "流標", "三家", "隧道",
+                 "發包", "主委")
+    allow_eng = any(any(t in k for t in eng_terms) for k in kws)
+    def keep_point(p, is_response=False):
+        t = re.sub(r"\s+", " ", str(p or "")).strip()
+        if len(t) < 4:
+            return False
+        if re.fullmatch(r"[（(]?本輪無[^）)]*[）)]?", t):
+            return True
+        if "（本輪無" in t:
+            return True
+        # 委員問句／空話不得當官員回應
+        if is_response:
+            if re.search(r"請問|請教|本席|有沒有|是不是|為什麼|多少|嗎[？?。]?$|？", t):
+                return False
+            if re.search(r"^(?:來|好[，,]?)?請說明|你有說明|請部長|請署長|"
+                         r"委員(?:指出|要求|質疑|追問|關切)", t):
+                return False
+            if re.search(r"^(?:委員|主席)", t) and not re.search(
+                    r"^(?:委員|主席)報告", t):
+                return False
+        # 與質詢重點重疊（原文句子被抄成回應）
+        if is_response and not is_rule:
+            for mp in member_pts:
+                if _overlap_ratio(t, mp) >= 0.55:
+                    return False
+            for ch in (questioner, chair):
+                if ch and re.search(re.escape(ch) + r"(?:指出|要求|質疑|說|問|表示)", t):
+                    return False
+        # 混議題輪次：焦點不含工程會時，排除工程會段落
+        if (not allow_eng) and any(x in t for x in eng_terms):
+            return False
+        return True
+    out["points"] = [p for p in out.get("points") or []
+                     if keep_point(p, False)]
+    seen = set()
+    cleaned_resp = []
+    for r in out.get("responders") or []:
+        pts = []
+        for p in r.get("points") or []:
+            t = str(p).strip()
+            if not keep_point(t, True):
+                continue
+            key = re.sub(r"\W", "", t)
+            if not key or key in seen:
+                continue
+            # 與其他受質詢人重複者移除
+            if any(_overlap_ratio(t, x) >= 0.6 for x in seen):
+                continue
+            seen.add(key)
+            pts.append(_fit_point_len(t))
+        r["points"] = [p for p in pts if p]
+        cleaned_resp.append(r)
+    # 主要無回應句須明標，不得留空；輔助無實質內容則移除
+    final = []
+    has_main = False
+    for r in cleaned_resp:
+        if r.get("role") == "主要":
+            has_main = True
+            if not r.get("points"):
+                r["points"] = ["（本輪無主要受質詢人回應句）"]
+            final.append(r)
+        else:
+            if r.get("points") or is_rule:
+                final.append(r)
+    if not has_main and final:
+        final[0]["role"] = "主要"
+        final[0]["note"] = ""
+        if not final[0].get("points"):
+            final[0]["points"] = ["（本輪無主要受質詢人回應句）"]
+    out["responders"] = final
+    return out
+
+
 def guard_role_reversal(out, text, officials=None, roster=None,
                         questioner="", chair="", primary_official="",
                         focus_keywords=None):
@@ -690,12 +784,14 @@ def guard_role_reversal(out, text, officials=None, roster=None,
                     r["note"] = r.get("note") or "接續說明（規則式）"
         out["responders"] = [resp[main_idx]] + [
             r for i, r in enumerate(resp) if i != main_idx]
-    # 若 LLM 完全沒回應點數，從規則式補
-    for r in out.get("responders") or []:
-        if not r.get("points"):
-            rc = next((x for x in rule if x["name"] == r.get("name")), None)
-            if rc and rc.get("points"):
-                r["points"] = rc["points"]
+    # 規則式 fallback 才由規則句補回應；LLM 不足時留空（稍後明標無回應）
+    is_rule = bool(out.get("fallback")) or out.get("source") == "rule"
+    if is_rule:
+        for r in out.get("responders") or []:
+            if not r.get("points"):
+                rc = next((x for x in rule if x["name"] == r.get("name")), None)
+                if rc and rc.get("points"):
+                    r["points"] = rc["points"]
     # 人名護欄：卡內出現名冊人名但原文與受質詢人都沒出現 → 視為幻覺，刪該句
     known_names = set(_official_names(officials, roster))
     known_names |= set(committee)
@@ -714,24 +810,33 @@ def guard_role_reversal(out, text, officials=None, roster=None,
         sents = [x.strip() for x in re.split(r"(?<=[。！？!?])",
                                              str(out["summary"])) if x.strip()]
         out["summary"] = "".join(x for x in sents if _name_ok(x))
-    # 頂層 points 不可空（至少規則摘錄）
+    # 頂層 points 不可空（LLM 也不得用原始 ASR 長段補滿）
     if not out.get("points"):
-        from .extract import excerpt
-        out["points"] = [excerpt(text) or ensure_sentence_end(text[:120])]
+        if is_rule:
+            from .extract import excerpt
+            out["points"] = [excerpt(text) or ensure_sentence_end(text[:120])]
+        else:
+            out["points"] = ["（原文要點不足）"]
     # 事實護欄（不得出現原文沒有的數字／人名位置）
     try:
         out = fact_guard_structure(out, text)
     except Exception:
         pass
-    # 關鍵事實不遺失：原文日期/數量 token 若 LLM 分點漏掉，補一條原文句
+    # 關鍵事實不遺失：僅規則式補原文句；LLM 改寫後不補原始段落
+    if is_rule:
+        try:
+            out["points"] = ensure_key_facts(out, text,
+                                              focus_keywords=focus_keywords or [])
+        except Exception:
+            pass
+    # 回應歸屬清理（委員問句／空話／重複／跨機關段落）
+    out = clean_response_points(
+        out, questioner=questioner, chair=chair, source=text,
+        primary_official=primary_official, focus_keywords=focus_keywords)
+    # 3–5 點；LLM 不足時明標「（原文要點不足）」不補原始 ASR
     try:
-        out["points"] = ensure_key_facts(out, text,
-                                          focus_keywords=focus_keywords or [])
-    except Exception:
-        pass
-    # 3–5 點；原文不足時明標「（原文要點不足）」
-    try:
-        out = ensure_points_range(out, text, keywords=focus_keywords)
+        out = ensure_points_range(out, text, keywords=focus_keywords,
+                                  fill_from_source=is_rule)
     except Exception:
         pass
     return out
@@ -938,8 +1043,26 @@ def rule_points(text, keywords=None, source="", min_points=3, max_points=5):
     return pts
 
 
+def _fit_point_len(p, max_len=88):
+    """單點過長時在句讀處截成完整句（規格約80字，避免原始 ASR 長段拼接）。"""
+    p = re.sub(r"\s+", " ", _strip_time_prefix(str(p or ""))).strip()
+    if not p:
+        return ""
+    if len(p) <= max_len:
+        return ensure_sentence_end(p)
+    # 先依句號切；第一句就過長則依逗號找最近邊界
+    cut = max(p.rfind(x, 0, max_len) for x in "。！？!?")
+    if cut < 20:
+        cut = max(p.rfind(x, 0, max_len) for x in "，,；;")
+    if cut < 20:
+        cut = max_len
+    else:
+        cut += 1
+    return ensure_sentence_end(p[:cut].rstrip("，,；; "))
+
+
 def ensure_points_range(out, source, keywords=None, min_points=3,
-                        max_points=5):
+                        max_points=5, fill_from_source=True):
     """LLM/規則式共用：要點整理成 3–5 點；不足明標、過多截到 5 點。"""
     if out is None:
         out = {}
@@ -952,10 +1075,11 @@ def ensure_points_range(out, source, keywords=None, min_points=3,
                    or t in x for x in pts):
             pts.append(t)
     # 超過 5 點：保留前 5 點（已按原文/重要度排序）
+    pts = [q for q in (_fit_point_len(x) for x in pts) if q]
     if len(pts) > max_points:
         pts = pts[:max_points]
-    # 少於 3 點：由原文補完整句（先避開官員回應句）
-    if len(pts) < max_points and source:
+    # 少於 3 點：只有規則式才可由原文補完整句；LLM 不得用原始 ASR 補滿
+    if fill_from_source and len(pts) < max_points and source:
         rendered = re.sub(r"\W", "", " ".join(pts))
         units = _source_units(source)
         ranked = sorted(enumerate(units),

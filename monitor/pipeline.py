@@ -86,6 +86,35 @@ def _rule_structured(window: str, hits, roster=None, questioner: str = "",
             "fallback_reason": reason or "規則式模式"}
 
 
+_AGENCY_CUE_RE = re.compile(
+    r"(?:數位發展部|數位產業署|資通安全署|數發部|數產署|資安署|訴發部|數位部)")
+_ENG_AGENCY_RE = re.compile(r"工程會|公共工程委員會|採購法|流標")
+
+
+def _structured_context_filter(text: str, hits=None, primary_official: str = "") -> str:
+    """混機關輪次（例：黃健豪先問工程會再問數發部）只留本署相關段落。"""
+    t = str(text or "")
+    if not t:
+        return t
+    kws = [str(k) for k in (hits or []) if str(k).strip()]
+    if any(_ENG_AGENCY_RE.search(k) for k in kws):
+        return t
+    if not _ENG_AGENCY_RE.search(t):
+        return t
+    # 找最後一次交接給數位發展部/數位產業署官員的段落起點
+    cues = list(re.finditer(
+        r"(?:接下來|現在|好[，,]?|來[，,]?)?(?:我們)?(?:請|有請)[^。；！？\n]{0,24}"
+        r"(?:數位發展部|數位產業署|資通安全署|數發部|數產署|資安署|訴發部|數位部)"
+        r"[^。；！？\n]{0,16}", t))
+    if cues:
+        return t[cues[-1].start():]
+    matches = list(_AGENCY_CUE_RE.finditer(t))
+    if matches:
+        start = max(0, matches[-1].start() - 20)
+        return t[start:]
+    return t
+
+
 def _structured(window: str, hits, enabled: bool = True, roster=None,
                 questioner: str = "", primary_official: str = "",
                 rule_window: str = "") -> dict:
@@ -696,18 +725,22 @@ def run_pipeline(
             member_context = "\n".join(
                 f"[{format_timestamp(t + time_offset)}] {x}"
                 for t, x in m_items)
+            structured_ctx = _structured_context_filter(
+                timed_context or context_plain, kws, official)
+            structured_rule_ctx = _structured_context_filter(
+                member_context, kws, official)
             with timing.measure("structured", start_sec=start_sec,
                                 member=member):
                 structured_out = _structured(
-                    mask_uncertain_units(timed_context or context_plain),
+                    mask_uncertain_units(structured_ctx),
                     kws, structured, roster=roster, questioner=member,
                     primary_official=official,
-                    rule_window=mask_uncertain_units(member_context))
+                    rule_window=mask_uncertain_units(structured_rule_ctx))
                 if structured_out:
                     _correct_structure(structured_out, keywords.corrections)
                     from .alert_format import guard_role_reversal
                     guard_role_reversal(
-                        structured_out, timed_context or context_plain,
+                        structured_out, structured_ctx,
                         officials=officials, roster=roster,
                         questioner=member, chair=chair_name,
                         primary_official=official,

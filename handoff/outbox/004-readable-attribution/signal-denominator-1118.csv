@@ -1,0 +1,14 @@
+member,start_sec,end_sec,relevant,headline_carded,rule_fallback_carded,missed_reason,fp_reason,relevance_basis
+萬美玲,2210.0,2716.0,True,True,True,,,本署機關/議題詞命中
+洪孟楷,2727.0,3460.0,True,True,True,,,本署機關/議題詞命中
+陳清龍,3470.0,3750.0,False,False,False,,,僅工程會/非本署議題（摘要無本署機關或業務詞）
+林俊憲,3807.0,4261.0,True,True,True,,,本署機關/議題詞命中
+徐富癸,4287.0,4689.0,False,False,False,,,僅工程會/非本署議題（摘要無本署機關或業務詞）
+許智傑,4707.0,5256.0,True,True,True,,,本署機關/議題詞命中
+邱若華,5307.0,5802.0,True,True,True,,,本署機關/議題詞命中
+魯明哲,5817.0,6366.0,False,False,False,,,僅工程會/非本署議題（摘要無本署機關或業務詞）
+賴士葆,6387.0,6878.0,True,True,True,,,本署機關/議題詞命中
+黃健豪,7467.0,7867.0,True,True,True,,,混議題輪次：前段工程會(7461-7714s)不相關；後段數發部/91APP(7715-7893s)相關（段落層級）
+游顥,7947.0,8275.0,False,False,False,,,僅工程會/非本署議題（摘要無本署機關或業務詞）
+李昆澤,8367.0,8823.0,True,True,True,,,本署機關/議題詞命中
+王安祥,8907.0,9212.0,True,True,True,,,本署機關/議題詞命中
