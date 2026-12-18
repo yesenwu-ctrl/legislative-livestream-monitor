@@ -70,42 +70,49 @@ def notify_alert(notifier, alert, alert_id: int | None = None) -> None:
 
 
 def _rule_structured(window: str, hits, roster=None, questioner: str = "",
-                     primary_official: str = "") -> dict:
-    from .alert_format import rule_responders, compose_summary
-    from .extract import excerpt
-    pts = [excerpt(window, list(hits or []))]
+                     primary_official: str = "", reason: str = "",
+                     rule_window: str = "") -> dict:
+    from .alert_format import (rule_responders, compose_summary, rule_points)
+    pts = rule_points(rule_window or window, list(hits or []),
+                      source=rule_window or window)
     return {"summary": compose_summary(window, list(hits or [])),
             "points": pts,
             "responders": rule_responders(
                 window, getattr(roster, "officials", None) if roster else None,
                 questioner, roster=roster,
                 primary_official=primary_official),
-            "fallback": True, "source": "rule"}
+            "fallback": True, "source": "rule",
+            "source_label": "規則式",
+            "fallback_reason": reason or "規則式模式"}
 
 
 def _structured(window: str, hits, enabled: bool = True, roster=None,
-                questioner: str = "", primary_official: str = "") -> dict:
-    """即時線定版卡片：LLM 結構化摘錄，失敗退規則式（標 fallback）。
-
-    MONITOR_STRUCTURED=0 或 enabled=False 時仍產規則式分點／受質詢人，
-    確保「質詢重點」「主要／輔助」實際產出並存 DB。
-    """
+                questioner: str = "", primary_official: str = "",
+                rule_window: str = "") -> dict:
+    """即時線定版卡片：LLM 結構化摘錄，失敗退規則式（標 fallback）。"""
     import os
     if not enabled or os.environ.get("MONITOR_STRUCTURED") == "0":
+        why = ("structured 關閉（--no-structured）" if not enabled
+               else "MONITOR_STRUCTURED=0：規則式模式")
         return _rule_structured(window, hits, roster, questioner,
-                                primary_official)
+                                primary_official, reason=why,
+                                rule_window=rule_window)
     try:
         from .alert_format import structure
         out = structure(window, list(hits or []), timeout=60, roster=roster)
         if out is None:
             return _rule_structured(window, hits, roster, questioner,
-                                    primary_official)
+                                    primary_official,
+                                    reason="LLM 無回應",
+                                    rule_window=rule_window)
         return out
     except Exception as exc:
         import sys
         print(f"[警告] 定版卡片產生失敗，退規則式摘錄：{exc!r}", file=sys.stderr)
         return _rule_structured(window, hits, roster, questioner,
-                                primary_official)
+                                primary_official,
+                                reason=f"LLM 例外：{type(exc).__name__}: {exc!r}",
+                                rule_window=rule_window)
 
 
 def _require(tool: str, hint: str) -> str:
@@ -400,9 +407,12 @@ def _looks_official_reply(text: str) -> bool:
             r"是[，,、\s].{0,12}(?:報告|說明)|本署|本部|本局|本會|本處|"
             r"我們會|我們已經|我想跟委員|我來跟委員|向委員報告)", t):
         return True
-    head = t[:80]
+    head = t[:36]
     if re.search(r"謝謝委員(?:的)?(?:提醒|提問|質詢|指教|關心|支持|建議)|"
                  r"跟委員報告|報告委員|向委員報告|委員指教", head):
+        # 同段前半是委員問句、官員回答接在後面時，不整段改歸官員
+        if re.search(r"請說明|請回答|有沒有|是不是|為什麼|多少|本席|請問", t[:60]):
+            return False
         return True
     return False
 
@@ -422,6 +432,70 @@ def _iter_replay_segments(replay_segments):
                       samples=np.zeros(0, dtype=np.float32))
         seg.replay_text = text
         yield seg
+
+
+_PROC_RE = re.compile(
+    r"宣讀|決議|散會|會議結束|報告事項|休息|現在開會|議事錄|"
+    r"請議事人員|登記第|截止收件|有沒有意見|照案通過|保留送協商|"
+    r"繼續處理|主席有請|發言完畢")
+
+
+def _looks_procedural(text: str) -> bool:
+    t = (text or "").strip()
+    if not t:
+        return True
+    if re.search(r"^(?:謝謝|感謝)\s*[^，。]{0,8}(?:委員|主席)", t) and len(t) < 60:
+        return True
+    return bool(_PROC_RE.search(t)) and not re.search(
+        r"本席|請問|請教|質詢|要求|凍結|刪減|書面報告|給我|我希望", t)
+
+
+def _looks_like_member_question(text: str) -> bool:
+    t = (text or "").strip()
+    if not t or _looks_procedural(t):
+        return False
+    if re.search(r"議事錄|報告事項|宣讀|散會|會議結束|休息|決議|截止收件|"
+                 r"發言完畢|登記第|有沒有意見|詢問各位委員", t):
+        return False
+    if re.search(r"^(?:好[，,、\s]*)?(?:謝謝|感謝|謝)\s*(?:主席|召集委員|召委)", t):
+        return True
+    if re.search(r"(?:主席好|兆委好|召委好|趙偉好|趙薇好)", t) and re.search(
+            r"部長|署長|主委|院長|請教|請問|救教|我想要|本席|要求", t):
+        return True
+    return bool(re.search(r"本席|請問|請教|救教|我想要向|我想問|我要問", t))
+
+
+def _looks_chair_interjection(text: str) -> bool:
+    """主席本人被誤判為委員時的程序/交接句（不得因此切斷委員回合）。"""
+    t = (text or "").strip()
+    if not t:
+        return False
+    if _looks_procedural(t):
+        return True
+    if re.search(r"議事錄|有沒有意見|散會|截止收件|報告事項|宣讀|"
+                 r"作以下決議|決議：|會議結束", t) and not re.search(
+            r"本席|請問|請教|質詢|要求|凍結|刪減", t):
+        return True
+    if re.search(r"(?:請|有請|麻煩|邀請)[^。；！？\n]{0,20}"
+                 r"(?:部長|署長|主委|副主任委員|主任委員|局長|處長|司長|院長)"
+                 r"[^。；！？\n]{0,12}(?:回答|說明|報告|回應)", t) and not re.search(
+            r"本席|請問|請教|質詢", t):
+        return True
+    return False
+
+
+def _looks_substantive_turn(text: str) -> bool:
+    """排除只有「有請部長／署長」的進場短句，不得單獨出一張卡。"""
+    t = (text or "").strip()
+    if len(t) >= 80:
+        return True
+    if re.search(r"本席|請問|請教|救教|質詢|要求|凍結|刪減|書面報告|"
+                 r"多久|多少|為什麼|如何|有沒有|嗎|？|\?", t):
+        return True
+    if re.search(r"(?:有請|邀請|麻煩|請)[^。；！？]{0,20}"
+                 r"(?:部長|署長|主委|局長|處長|司長|院長|主任委員)", t):
+        return False
+    return len(t) >= 40
 
 
 def run_pipeline(
@@ -472,6 +546,8 @@ def run_pipeline(
     active_turn: dict | None = None
     turn_pending: list[dict] = []
     next_ivod_poll = 0.0
+    timing_mode = ("replay_compressed" if replay_segments is not None
+                   else "live")
     ivod_interval = (float(getattr(ivod_client, "poll_interval", 60.0))
                      if ivod_client is not None else 60.0)
 
@@ -584,9 +660,26 @@ def run_pipeline(
                 tid, end=last_sec,
                 evidence=__import__("json").dumps(
                     turn.get("evidence") or {}, ensure_ascii=False))
+        substantive = _looks_substantive_turn(context_plain)
         should_card = bool(role == "member" and turn.get("alerted")
-                           and context_plain)
+                           and context_plain and substantive)
+        if (role == "member" and turn.get("alerted") and context_plain
+                and not substantive):
+            try:
+                store.suppress_segment(
+                    session_id, start_sec, member, role,
+                    list(turn.get("keywords") or []), "invite_only")
+                stats["suppressed"] = stats.get("suppressed", 0) + 1
+            except Exception:
+                pass
+            if tid:
+                store.update_committee_turn(tid, reason="invite_only")
         if should_card:
+            turn_close_t = time.time()
+            with timing.measure("turn_end", start_sec=last_sec,
+                                member=member,
+                                detail=f"segments={len(items)}"):
+                pass
             kws = list(turn.get("keywords") or [])
             level = turn.get("level") or "yellow"
             link = (youtube_timestamp_link(source_url,
@@ -599,12 +692,17 @@ def run_pipeline(
             timed_context = "\n".join(
                 f"[{format_timestamp(t + time_offset)}] {x}"
                 for t, x in items)
+            m_items = turn.get("member_texts") or items
+            member_context = "\n".join(
+                f"[{format_timestamp(t + time_offset)}] {x}"
+                for t, x in m_items)
             with timing.measure("structured", start_sec=start_sec,
                                 member=member):
                 structured_out = _structured(
                     mask_uncertain_units(timed_context or context_plain),
                     kws, structured, roster=roster, questioner=member,
-                    primary_official=official)
+                    primary_official=official,
+                    rule_window=mask_uncertain_units(member_context))
                 if structured_out:
                     _correct_structure(structured_out, keywords.corrections)
                     from .alert_format import guard_role_reversal
@@ -637,7 +735,12 @@ def run_pipeline(
                     request=request or None, deadline=deadline or None,
                     summary=summary or None,
                     points=(structured_out or {}).get("points"),
-                    responders=(structured_out or {}).get("responders"))
+                    responders=(structured_out or {}).get("responders"),
+                    structured_source=(structured_out or {}).get(
+                        "source_label") or (structured_out or {}).get(
+                        "source") or "rule",
+                    fallback_reason=(structured_out or {}).get(
+                        "fallback_reason") or "")
             src = (structured_out or {}).get("source") or "rule"
             print(f"[LLM] 提醒 #{alert_id} [{format_timestamp(start_sec)}] "
                   f"摘錄來源：{src}", file=__import__("sys").stderr)
@@ -650,7 +753,11 @@ def run_pipeline(
                           request=request or "", deadline=deadline or "",
                           official=official, summary=summary or "",
                           structured=structured_out)
-            with timing.measure("notify", start_sec=start_sec, member=member):
+            delay_ms = int((time.time() - turn_close_t) * 1000)
+            notify_detail = (f"turn_end_sec={last_sec:.3f};"
+                             f"delay_ms={delay_ms};mode={timing_mode}")
+            with timing.measure("notify", start_sec=start_sec,
+                                member=member, detail=notify_detail):
                 notify_alert(notifier, alert, alert_id)
             stats["alerts"] += 1
             if tid:
@@ -722,7 +829,25 @@ def run_pipeline(
         # 影像姓名條與唱名仲裁（identity 內部已走姓名條 60 秒一致優先；
         # 舊介面 screen_tracker.arbitrate_at 由 IdentityLock 相容處理）
         with timing.measure("identity", start_sec=segment.start):
-            if text and role in ("member", "unknown"):
+            if (text and role == "chair" and chair_name
+                    and voice_member == chair_name
+                    and _looks_like_member_question(text)):
+                # 主席本人（召委）由代理主席主持時質詢：內容明顯是委員質詢，
+                # 不得因姓名等於主席就一概抑制。
+                role = "member"
+                fields["member"] = chair_name
+                evidence = {"voice": voice_member, "role": "member",
+                            "note": "主席本人質詢（內容判讀）"}
+                fields["screen_note"] = "主席本人質詢（內容判讀）"
+            elif (text and role == "member" and chair_name
+                    and fields.get("member") == chair_name
+                    and _looks_chair_interjection(text)):
+                # 主席程序段／請官員回答被誤掛成委員：抑制，不切斷進行中委員回合
+                role = "chair"
+                evidence = {"voice": voice_member, "role": "chair",
+                            "note": "主席程序段（內容判讀）"}
+                fields["screen_note"] = ""
+            elif text and role in ("member", "unknown"):
                 member, note, ev = identity.resolve(
                     segment.start, voice_member, text)
                 evidence = ev or {}
@@ -804,7 +929,8 @@ def run_pipeline(
                 active_turn = {
                     "member": m_now, "role": role, "turn_id": tid,
                     "start_sec": segment.start, "last_sec": segment.end,
-                    "texts": [], "keywords": [], "divisions": [],
+                    "texts": [], "member_texts": [], "keywords": [],
+                    "divisions": [],
                     "level": "none", "source": "unknown", "reason": "",
                     "request": "", "deadline": "", "screen_note": "",
                     "alerted": False, "alert_segment_id": None,
@@ -825,6 +951,8 @@ def run_pipeline(
                 active_turn["deadline"] = fields["deadline"]
             if display:
                 active_turn["texts"].append((segment.start, display))
+                active_turn.setdefault("member_texts", []).append(
+                    (segment.start, display))
             dual_ok = bool(match and match.is_alert
                            and has_dual_threshold(match, role))
             if dual_ok:
@@ -852,7 +980,25 @@ def run_pipeline(
             if match and match.is_alert:
                 record_suppressed(segment.start, m_now, role, match,
                                   f"role_{role}")
-            if active_turn is not None and text:
+            if (active_turn is not None and role == "chair" and text
+                    and re.search(r"接下來|(?:^|[。！？\n])\s*(?:謝謝|感謝)"
+                                  r".{0,8}委員|發言完畢|休息|散會|"
+                                  r"請.{0,10}發言|邀請.{0,10}委員", text)):
+                flush_turn()
+                turn_pending = []
+            if (active_turn is not None and role == "unknown" and text
+                    and not _looks_procedural(text)):
+                # 同一委員質詢回合中 ASR 暫失身分：文字與命中續歸本回合
+                active_turn["last_sec"] = segment.end
+                if display:
+                    active_turn["texts"].append((segment.start, display))
+                    active_turn.setdefault("member_texts", []).append(
+                        (segment.start, display))
+                if (match and match.is_alert
+                        and has_dual_threshold(match, "member")):
+                    merge_match_into_turn(
+                        active_turn, match, segment_id, segment.start, display)
+            elif active_turn is not None and text:
                 turn_pending.append({"start": segment.start,
                                      "display": display,
                                      "fields": dict(fields)})

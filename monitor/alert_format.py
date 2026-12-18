@@ -12,6 +12,8 @@ from .smoothing import ensure_sentence_end
 
 GEMINI_KEYCHAIN_SERVICE = "gemini-api-key"
 _warned_no_key = False
+_last_gemini_fail = ""
+_last_ollama_fail = ""
 
 
 def _clean_key(key: str) -> str:
@@ -111,9 +113,10 @@ def gemini_structure(text, timeout=60, officials=None):
     - 偶發 503（high demand）→ 簡短重試一次；400/401/403（key 無效）不重試。
     失敗原因一律寫 stderr（[LLM] Gemini 失敗：…），不再靜默退回。
     """
-    global _warned_no_key
+    global _warned_no_key, _last_gemini_fail
     api_key = load_gemini_api_key()
     if not api_key:
+        _last_gemini_fail = "GEMINI_API_KEY 未設定（環境變數與 Keychain 皆無）"
         if not _warned_no_key:
             _warned_no_key = True
             print("[警告] GEMINI_API_KEY 未設定（環境變數與 Keychain "
@@ -145,6 +148,7 @@ def gemini_structure(text, timeout=60, officials=None):
             if len(reason) > len(last_reason):
                 last_reason = reason
             if exc.code in (400, 401, 403, 429):
+                _last_gemini_fail = last_reason
                 _log_llm(f"Gemini 失敗（不重試）：{last_reason} → 退回 Ollama")
                 return None          # key/請求無效或配額用盡，不用重試
             if attempt == 0:
@@ -160,21 +164,26 @@ def gemini_structure(text, timeout=60, officials=None):
                 continue
             break
     if not data:
+        _last_gemini_fail = last_reason or "無回應"
         _log_llm(f"Gemini 失敗：{last_reason or '無回應'}（model={GEMINI_MODEL}）→ 退回 Ollama")
         return None
     try:
         raw = data["candidates"][0]["content"]["parts"][0]["text"]
         out = json.loads(raw)
     except Exception as exc:
+        _last_gemini_fail = f"回傳格式無效：{type(exc).__name__}: {str(exc)[:120]}"
         _log_llm(f"Gemini 回傳格式無效：{type(exc).__name__}: {str(exc)[:120]} → 退回 Ollama")
         return None
     if not isinstance(out.get("points"), list) or not out["points"]:
+        _last_gemini_fail = "回傳無 points"
         _log_llm("Gemini 回傳無 points → 退回 Ollama")
         return None
+    _last_gemini_fail = ""
     out.setdefault("responders", [])
     return out
 
 def llm_structure(text, timeout=180, officials=None):
+    global _last_ollama_fail
     prompt = PROMPT.replace("{officials}", _format_officials(officials))
     payload = json.dumps({"model": OLLAMA_MODEL, "prompt": prompt + text[:8000],
                           "stream": False, "think": False, "format": "json"}).encode()
@@ -185,11 +194,14 @@ def llm_structure(text, timeout=180, officials=None):
             data = json.loads(resp.read().decode("utf-8"))
         out = json.loads(data.get("response") or "{}")
     except Exception as exc:
-        _log_llm(f"Ollama 失敗：{type(exc).__name__}: {str(exc)[:160]}（model={OLLAMA_MODEL}）")
+        _last_ollama_fail = f"{type(exc).__name__}: {str(exc)[:160]}"
+        _log_llm(f"Ollama 失敗：{_last_ollama_fail}（model={OLLAMA_MODEL}）")
         return None
     if not isinstance(out.get("points"), list) or not out["points"]:
+        _last_ollama_fail = "回傳無 points"
         _log_llm("Ollama 回傳無 points")
         return None
+    _last_ollama_fail = ""
     out.setdefault("responders", [])
     return out
 
@@ -308,9 +320,10 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
             mentions.append((idx, rec))
     # 交接語（請副署長說明…）→ 對應官職名冊 -> 輔助
     handover = None
-    hm = _HANDOVER_RE.search(t)
-    if hm:
-        title = hm.group("title")
+    hm = None
+    _handover_candidates = []
+    for _m in _HANDOVER_RE.finditer(t):
+        title = _m.group("title")
         # 職稱越長越精確（副署長 > 署長；副部長 > 部長）
         cands = [r for r in recs if r["title"] == title]
         if not cands:
@@ -318,7 +331,7 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
                      or title.endswith(r["title"])]
         # 同名職稱多人（例：署長）→ 用交接語前文出現的部會名消歧
         if len(cands) > 1:
-            window = t[max(0, hm.start() - 30):hm.end() + 8]
+            window = t[max(0, _m.start() - 30):_m.end() + 8]
             by_ministry = [r for r in cands
                            if r.get("ministry")
                            and (r["ministry"] in window
@@ -340,10 +353,10 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
             rec = cands[0]
             if rec["name"] not in forbidden and "委員" not in rec["name"]:
                 # 抓交接語前的最近時間戳
-                pre = t[:hm.start()]
+                pre = t[:_m.start()]
                 tss = _TS_RE.findall(pre)
                 ts = tss[-1] if tss else ""
-                cue = hm.group(0)
+                cue = _m.group(0)
                 # 擷取較短原話
                 short = ""
                 for pat in (r"請[^。；！？，,]{0,16}?(?:副部長|副署長|副司長|副局長|副主委|主任秘書|主秘|次長|部長|署長|司長|局長|組長)[^。；！？，,]{0,8}?(?:說明|回答|報告|補充|答覆)?",
@@ -353,7 +366,7 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
                         short = mm.group(0)
                 reason = f"原文「{short or cue}」後接手（規則式）"
                 note = (f"{ts} " if ts else "") + reason
-                handover = (rec, note)
+                _handover_candidates.append((rec, note, _m.start()))
     out = []
     # 主要：primary_official / 第一位被點到的官員 / 名冊部長
     main = None
@@ -376,6 +389,8 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
         # 主要官員名稱後的簡短回應句（純規則，沒有 LLM 時仍產出回應要點）
         sents = [x.strip() for x in re.split(r"[。！？!?\n]+", t) if x.strip()]
         for sent in sents:
+            if re.search(r"本席|請問|請教|有沒有|是不是|為什麼|多少|嗎", sent):
+                continue
             if re.search(r"跟委員報告|報告委員|謝謝委員|委員指教|本署|本部|我們會|我們已經|進行|調查|說明", sent):
                 if len(sent) >= 12 and "請副署長" not in sent:
                     pts.append(ensure_sentence_end(sent[:100]))
@@ -383,15 +398,24 @@ def _rule_responder_items(text, officials=None, questioner="", roster=None,
                 break
         out.append({"role": "主要", "name": main["name"],
                     "title": main["title"], "note": "", "points": pts})
-    if handover is not None:
-        rec, note = handover
+    if _handover_candidates:
+        # 優先挑非主要的官員（輔助接手）；同一職稱只留第一個
+        chosen = None
+        for item in _handover_candidates:
+            if main is None or item[0]["name"] != main["name"]:
+                chosen = item
+                break
+        chosen = chosen or _handover_candidates[0]
+        rec, note, hm_start = chosen
         if main is None or rec["name"] != main["name"]:
             pts = []
             sents = [x.strip() for x in re.split(r"[。！？!?\n]+", t) if x.strip()]
             # 交接語之後的第一句回應
-            after = t[hm.start():] if hm else t
+            after = t[hm_start:]
             for sent in re.split(r"[。！？!?\n]+", after):
                 s2 = sent.strip()
+                if re.search(r"本席|請問|請教|有沒有|是不是|為什麼|多少|嗎", s2):
+                    continue
                 if len(s2) >= 12 and ("說明" in s2 or "委員" in s2 or
                                       "我們" in s2 or "已經" in s2 or
                                       "檢測" in s2 or "報告" in s2):
@@ -522,10 +546,28 @@ def guard_role_reversal(out, text, officials=None, roster=None,
                       committee_members=committee, chair=chair, roster=roster)
     rule = rule_responders(text, officials, questioner, roster=roster,
                            primary_official=primary_official)
+    # 排除 LLM 憑名冊硬湊、原文與規則式都沒出現的官員（例：91APP 誤列經濟部長）
+    rule_names = {r.get("name") for r in rule if r.get("name")}
+    if primary_official:
+        for rec in _official_records(officials, roster):
+            if rec["name"] and rec["name"] in str(primary_official):
+                rule_names.add(rec["name"])
+    if out.get("responders"):
+        out["responders"] = [
+            r for r in out["responders"]
+            if (r.get("name") in rule_names
+                or (r.get("name") and r.get("name") in str(text or "")))
+        ]
     # 若 LLM 沒給回應，或沒有主要 → 用規則式補齊（實際產出主要／輔助）
     if not out.get("responders"):
         out["responders"] = rule
     else:
+        if primary_official and not any(
+                r.get("name") and r["name"] in str(primary_official)
+                for r in out["responders"]):
+            rm = next((r for r in rule if r.get("role") == "主要"), None)
+            if rm:
+                out["responders"].insert(0, rm)
         have_main = any(r.get("role") == "主要" for r in out["responders"])
         if not have_main:
             out["responders"][0]["role"] = "主要"
@@ -578,14 +620,42 @@ def guard_role_reversal(out, text, officials=None, roster=None,
             rc = next((x for x in rule if x["name"] == r.get("name")), None)
             if rc and rc.get("points"):
                 r["points"] = rc["points"]
+    # 人名護欄：卡內出現名冊人名但原文與受質詢人都沒出現 → 視為幻覺，刪該句
+    known_names = set(_official_names(officials, roster))
+    known_names |= set(committee)
+    allowed_names = {r.get("name") for r in (out.get("responders") or [])
+                     if r.get("name")}
+    allowed_names |= {str(x) for x in (questioner, chair) if x}
+    src_text = str(text or "")
+    def _name_ok(sent):
+        for nm in known_names:
+            if nm and nm in str(sent) and nm not in src_text \
+                    and nm not in allowed_names:
+                return False
+        return True
+    out["points"] = [p for p in (out.get("points") or []) if _name_ok(p)]
+    if out.get("summary"):
+        sents = [x.strip() for x in re.split(r"(?<=[。！？!?])",
+                                             str(out["summary"])) if x.strip()]
+        out["summary"] = "".join(x for x in sents if _name_ok(x))
     # 頂層 points 不可空（至少規則摘錄）
     if not out.get("points"):
         from .extract import excerpt
         out["points"] = [excerpt(text) or ensure_sentence_end(text[:120])]
+    # 事實護欄（不得出現原文沒有的數字／人名位置）
+    try:
+        out = fact_guard_structure(out, text)
+    except Exception:
+        pass
     # 關鍵事實不遺失：原文日期/數量 token 若 LLM 分點漏掉，補一條原文句
     try:
         out["points"] = ensure_key_facts(out, text,
                                           focus_keywords=focus_keywords or [])
+    except Exception:
+        pass
+    # 3–5 點；原文不足時明標「（原文要點不足）」
+    try:
+        out = ensure_points_range(out, text, keywords=focus_keywords)
     except Exception:
         pass
     return out
@@ -604,82 +674,307 @@ def _strip_ts(s):
 def ensure_key_facts(out, source, max_points=5, focus_keywords=None):
     """原文有日期/數量 token 而結構化輸出漏掉時，擷取原句補進質詢重點。
 
-    只補原文句子、不改寫、不新增事實；卡在 5 點內（必要時併入最後一點）。
-    有 focus_keywords 時，優先只補含這些主題詞的句子（避免塞入無關數字句）。
+    只補原文句子、不改寫、不新增事實；最多保留 5 點（必要時併入最後一點）。
     """
     src = _strip_ts(source)
     if not src:
         return out.get("points") or []
     focus = [str(k) for k in (focus_keywords or []) if str(k).strip()]
-    # 議題/事件類通用詞也算 focus（例：10/19 資安調查句不含「91APP」三字）
-    focus += ["資安", "駭客", "攻擊", "調查", "外洩", "個資", "資通", "公告"]
-    pts = [_strip_ts(p) for p in (out.get("points") or []) if str(p).strip()]
+    focus += ["資安", "駭客", "攻擊", "入侵", "調查", "外洩", "個資", "資通",
+              "公告", "電子商務", "退訂", "補助", "遊戲"]
+    pts = [str(p).strip() for p in (out.get("points") or [])
+           if str(p).strip()]
     rendered = " ".join(pts) + " " + " ".join(
         " ".join(str(x) for x in (r.get("points") or []))
         for r in (out.get("responders") or [])) + " " + " ".join(
         f"{r.get('name','')}{r.get('title','')}{r.get('note','')}"
-        for r in (out.get("responders") or []))
-    rendered_norm = re.sub(r"\s+", "", rendered)
+        for r in (out.get("responders") or [])) + " " + str(
+        out.get("summary") or "")
+    rendered_norm = re.sub(r"\s+", "", rendered).replace(",", "")
     missing = []
     for tok in _FACT_TOKEN_RE.findall(src):
         t = re.sub(r"\s+", "", tok)
-        if not t or t in rendered_norm or t in missing:
+        if not t or t in rendered_norm or t in missing or t.replace(",", "") in rendered_norm:
             continue
         missing.append(t)
     if not missing:
         return pts
-    # 找含缺少 token 的原文句（按句切，保留完整句）
-    sents = [re.sub(r"\s+", "", re.sub(r"\[[0-9:]+\]", "", x)).strip()
-             for x in re.split(r"[。！？!?\n]+", src) if x.strip()]
+    sents = []
+    for x in re.split(r"[。！？!?\n]+", src):
+        x = re.sub(r"\[[0-9:]+\]", "", x)
+        x = re.sub(r"\s+", "", x).strip("，,；;")
+        if len(x) >= 8 and x not in sents:
+            sents.append(x)
     picked = []
     for tok in missing:
-        key = tok.rstrip("號日")
-        candidates = []
-        for sent in sents:
-            norm_sent = re.sub(r"\s+", "", sent)
-            if not (tok in norm_sent or (key and key in norm_sent)):
-                continue
-            if len(norm_sent) < 8:
-                continue
-            candidates.append(norm_sent)
-        if focus:
-            focused = [c for c in candidates
-                       if any(k in c for k in focus)]
-            if focused:
-                candidates = focused
-            else:
-                continue
-        if candidates:
-            cand = ensure_sentence_end(candidates[0][:160])
-            if cand not in picked:
-                picked.append(cand)
-        if len(picked) >= 2:
+        key = tok.rstrip("號日").replace(",", "")
+        candidates = [x for x in sents if tok.replace(",", "") in x.replace(",", "")
+                      or (key and key in x.replace(",", ""))]
+        if not candidates:
+            continue
+        focused = [x for x in candidates if any(k in x for k in focus)]
+        pool = focused or candidates
+        cand = ensure_sentence_end(pool[0][:220])
+        if cand not in picked:
+            picked.append(cand)
+        if len(picked) >= 3:
             break
     if not picked:
         return pts
-    if len(pts) < max_points:
-        pts.append(" ".join(picked[:1]))
-    else:
-        pts[-1] = ensure_sentence_end(pts[-1].rstrip("。") + "；" +
-                                      picked[0].rstrip("。"))
-    # 第二句必要事實若仍缺而還有空間或併入
-    if len(picked) > 1:
-        rest = " ".join(picked[1:])
-        joined = " ".join(pts)
-        if not any(re.sub(r"\s+", "", t) in re.sub(r"\s+", "", joined)
-                   for t in missing[1:]):
-            if len(pts) < max_points:
-                pts.append(picked[1])
-            else:
+    for cand in picked:
+        if len(pts) < max_points:
+            if not any(re.sub(r"\W", "", cand) in re.sub(r"\W", "", p)
+                       for p in pts):
+                pts.append(cand)
+        else:
+            if re.sub(r"\W", "", cand) not in re.sub(r"\W", "", " ".join(pts)):
                 pts[-1] = ensure_sentence_end(
-                    pts[-1].rstrip("。") + "；" + picked[1].rstrip("。"))
+                    pts[-1].rstrip("。") + "；" + cand.rstrip("。"))
+    # 摘要也確保關鍵事實不被漏掉（只附加原文句，不改寫）
+    summ = str(out.get("summary") or "")
+    snorm = re.sub(r"\s+", "", summ).replace(",", "")
+    add = [c for c in picked if re.sub(r"\W", "", c)[:12] not in re.sub(
+        r"\W", "", summ)]
+    if add and summ:
+        extra = "".join(add[:2])
+        if len(summ) + len(extra) <= 700:
+            out["summary"] = ensure_sentence_end(
+                summ.rstrip("。") + "。" + extra)
     return pts
 
 
+_NUMERIC_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_OFFICIAL_CUE_RE = re.compile(
+    r"^(?:謝謝委員|感謝委員|跟委員報告|報告委員|委員指教|本署|本部|本局|"
+    r"本會|我們會|我們已經|我們現在|我們的|我想跟委員|向委員報告)|"
+    r" (?:跟委員報告|報告委員|謝謝委員(?:的)?(?:提醒|提問|質詢|指教|關心))")
+
+
+def _strip_time_prefix(x):
+    x = re.sub(r"^\s*\[[0-9:]+\]\s*", "", str(x or ""))
+    return re.sub(r"\s+", " ", x).strip()
+
+
+def _source_units(text):
+    """把逐字稿切成可當要點的完整句（含時間戳行／無標點 ASR 長句）。"""
+    raw = str(text or "")
+    units = []
+    for line in raw.splitlines():
+        line = re.sub(r"\[[0-9:]+\]", "", line).strip()
+        if not line:
+            continue
+        parts = [p.strip() for p in re.split(r"[。！？!?]+", line) if p.strip()]
+        if len(parts) <= 1 and re.search(r"[；;，,]", line):
+            # 無標點 ASR 長句：保留全部內容，依逗號分句再合併為可讀單位
+            clauses = [p.strip() for p in re.split(r"[；;，,]+", line)
+                       if p.strip()]
+            merged, buf = [], ""
+            for c in clauses:
+                if not buf:
+                    buf = c
+                elif len(buf) + len(c) + 1 <= 150 and len(buf) < 90:
+                    buf += "，" + c
+                else:
+                    merged.append(buf)
+                    buf = c
+            if buf:
+                merged.append(buf)
+            parts = merged
+        units.extend(parts or [line])
+    out = []
+    for u in units:
+        u = re.sub(r"\s+", " ", u).strip(" ，,、；;")
+        if len(u) < 8:
+            continue
+        if len(u) > 220:
+            cut = max(u.rfind("，", 0, 210), u.rfind(",", 0, 210),
+                      u.rfind(" ", 0, 210))
+            u = u[:cut] if cut >= 40 else u[:200]
+        out.append(ensure_sentence_end(u))
+    return out
+
+
+_OFFICIAL_SPEECH_RE = re.compile(
+    r"跟委員報告|報告委員|謝謝委員|委員指教|本署|本部|本局|本會|"
+    r"我們會|我們已經|我們現在|我們的|我們希望|我們要求|我們目前|"
+    r"我想跟委員|我來跟委員|向委員報告|我請|我們請|分兩部分來說明|"
+    r"要說明的是|這個事情分兩部分|我們是|我們都有|我們都有相關")
+
+
+def _score_unit(u, keywords):
+    kws = [str(k) for k in (keywords or []) if str(k).strip()]
+    score = 0.0
+    score += 3.0 * sum(1 for k in kws if k in u)
+    score += 1.5 * sum(1 for w in ("要求", "請問", "請教", "質詢", "本席",
+                                   "凍結", "刪減", "書面報告", "主決議",
+                                   "限期", "必須", "是不是", "有沒有",
+                                   "為什麼", "多少", "我想問", "我想請教",
+                                   "應該要", "應該") if w in u)
+    score += 1.0 if _NUMERIC_RE.search(u) else 0.0
+    if len(u) >= 24:
+        score += 0.5
+    if _OFFICIAL_CUE_RE.search(u) or (
+            _OFFICIAL_SPEECH_RE.search(u)
+            and not re.search(r"本席|請問|請教|質詢|委員要求|委員指出|"
+                              r"委員質疑", u)):
+        score -= 5.0
+    if re.match(r"^(?:謝謝主席|主席|各位委員|大家好)", u):
+        score -= 1.0
+    return score
+
+
+def rule_points(text, keywords=None, source="", min_points=3, max_points=5):
+    """規則式要點：3–5 點；原文不足時明標「（原文要點不足）」不灌水。"""
+    units = _source_units(text)
+    ranked = sorted(enumerate(units),
+                    key=lambda p: (-_score_unit(p[1], keywords), p[0]))
+    picked = []
+    seen = set()
+    # 先取非官員回應句，不足才放宽
+    for pool in ([u for i, u in ranked if not _OFFICIAL_CUE_RE.search(u)],
+                 [u for i, u in ranked]):
+        for u in pool:
+            key = re.sub(r"\W", "", u)
+            if not key or key in seen:
+                continue
+            if any(key in s or s in key for s in seen):
+                continue
+            seen.add(key)
+            picked.append((units.index(u), u))
+            if len(picked) >= max_points:
+                break
+        if len(picked) >= min_points:
+            break
+    picked.sort(key=lambda x: x[0])
+    pts = [u for _, u in picked[:max_points]]
+    if not pts:
+        from .extract import excerpt
+        one = excerpt(text, keywords)
+        if one:
+            pts = [ensure_sentence_end(one)]
+    if not pts:
+        pts = ["（原文要點不足）"]
+    elif len(pts) < min_points:
+        # 明確標示，不以空泛句灌水
+        last = pts[-1].rstrip("。")
+        if "（原文要點不足）" not in last:
+            pts[-1] = ensure_sentence_end(last + "（原文要點不足）")
+    return pts
+
+
+def ensure_points_range(out, source, keywords=None, min_points=3,
+                        max_points=5):
+    """LLM/規則式共用：要點整理成 3–5 點；不足明標、過多截到 5 點。"""
+    if out is None:
+        out = {}
+    pts = []
+    for p in out.get("points") or []:
+        t = _strip_time_prefix(p)
+        if not t:
+            continue
+        if not any(re.sub(r"\W", "", t) == re.sub(r"\W", "", x)
+                   or t in x for x in pts):
+            pts.append(t)
+    # 超過 5 點：保留前 5 點（已按原文/重要度排序）
+    if len(pts) > max_points:
+        pts = pts[:max_points]
+    # 少於 3 點：由原文補完整句（先避開官員回應句）
+    if len(pts) < max_points and source:
+        rendered = re.sub(r"\W", "", " ".join(pts))
+        units = _source_units(source)
+        ranked = sorted(enumerate(units),
+                        key=lambda p: (-_score_unit(p[1], keywords), p[0]))
+        kws = [str(k) for k in (keywords or []) if str(k).strip()]
+        for allow_official in (False, True):
+            for _i, u in ranked:
+                if len(pts) >= max_points:
+                    break
+                if not allow_official and _OFFICIAL_CUE_RE.search(u):
+                    continue
+                if kws and not any(k in u for k in kws):
+                    continue
+                key = re.sub(r"\W", "", u)
+                if not key or key in rendered or key in re.sub(
+                        r"\W", "", " ".join(pts)):
+                    continue
+                # 不加入已有句子的重複片段
+                if any(key in re.sub(r"\W", "", p) or
+                       re.sub(r"\W", "", p) in key for p in pts):
+                    continue
+                pts.append(ensure_sentence_end(u))
+                rendered += key
+            if len(pts) >= min_points:
+                break
+    if not pts:
+        pts = ["（原文要點不足）"]
+    elif len(pts) < min_points:
+        last = pts[-1].rstrip("。")
+        if "（原文要點不足）" not in last:
+            pts[-1] = ensure_sentence_end(last + "（原文要點不足）")
+        out["points_note"] = "原文要點不足"
+    out["points"] = pts
+    return out
+
+
+def _digit_tokens(text):
+    toks = set()
+    cleaned = re.sub(r"\[[0-9:]+\]", " ", str(text or ""))
+    cleaned = re.sub(r"\d{1,2}:\d{2}(?::\d{2})?", " ", cleaned)
+    for m in _NUMERIC_RE.findall(cleaned):
+        t = m.replace(",", "").rstrip(".")
+        if t:
+            toks.add(t)
+            # 去掉小數尾零等價
+            try:
+                f = float(t)
+                if f.is_integer():
+                    toks.add(str(int(f)))
+            except Exception:
+                pass
+    return toks
+
+
+def fact_guard_structure(out, source):
+    """事實護欄：卡片出現原文沒有的阿拉伯數字＞刪該句並標記，不新增事實。"""
+    if not out:
+        return out
+    src_digits = _digit_tokens(source)
+    flags = list(out.get("fact_flags") or [])
+
+    def ok(text):
+        bad = sorted(t for t in _digit_tokens(text) if t not in src_digits)
+        if bad:
+            flags.extend(f"原文未出現數字：{b}" for b in bad)
+            return False
+        return True
+
+    pts = []
+    for p in out.get("points") or []:
+        if ok(p):
+            pts.append(p)
+    out["points"] = pts
+    for r in out.get("responders") or []:
+        r["points"] = [p for p in (r.get("points") or []) if ok(p)]
+        for k in ("name", "title", "note"):
+            if r.get(k) and not ok(r[k]):
+                r[k] = ""
+    if out.get("summary"):
+        sents = [x.strip() for x in re.split(r"(?<=[。！？!?])", out["summary"])
+                 if x.strip()]
+        kept = [x for x in sents if ok(x)]
+        out["summary"] = "".join(kept)
+    if flags:
+        out["fact_flags"] = list(dict.fromkeys(flags))
+    return out
+
+
 def structure(text, keywords=None, timeout=180, officials=None, roster=None):
+    global _last_gemini_fail, _last_ollama_fail
     off_list = officials
     if roster is not None and not off_list:
         off_list = getattr(roster, "officials", None)
+    _last_gemini_fail = ""
+    _last_ollama_fail = ""
     for source, fn in (("gemini", gemini_structure),
                        ("ollama", llm_structure)):
         try:
@@ -696,17 +991,30 @@ def structure(text, keywords=None, timeout=180, officials=None, roster=None):
             if cleaned["points"]:
                 cleaned["fallback"] = False
                 cleaned["source"] = source
+                if source == "gemini":
+                    cleaned["source_label"] = "LLM／Gemini（gemini-flash-latest）"
+                    cleaned["fallback_reason"] = ""
+                else:
+                    cleaned["source_label"] = (
+                        f"LLM／Ollama（{OLLAMA_MODEL}）")
+                    cleaned["fallback_reason"] = (
+                        f"Gemini：{_last_gemini_fail or '失敗'}")
                 _log_llm(f"摘錄來源：{source}")
                 return cleaned
-    _log_llm("摘錄來源：rule（Gemini／Ollama 皆失敗，退回規則式）")
-    pts = [excerpt(text, keywords)]
-    # 規則式也產分點：依句號切出最多 3 點（不吞原文）
-    sents = [x.strip() for x in _SENT_SPLIT.split(text or "") if len(x.strip()) >= 12]
-    if len(sents) >= 2:
-        pts = [ensure_sentence_end(x[:120]) for x in sents[:3]]
+    reasons = []
+    if _last_gemini_fail:
+        reasons.append(f"Gemini：{_last_gemini_fail}")
+    if _last_ollama_fail:
+        reasons.append(f"Ollama：{_last_ollama_fail}")
+    reason = "；".join(reasons) or "LLM 無回應"
+    _log_llm(f"摘錄來源：rule（{reason}，退回規則式）")
+    pts = rule_points(text, keywords, source=text)
     return {"summary": compose_summary(text, keywords),
-            "points": pts, "responders": rule_responders(text, officials=off_list, roster=roster),
-            "fallback": True, "source": "rule"}
+            "points": pts,
+            "responders": rule_responders(text, officials=off_list, roster=roster),
+            "fallback": True, "source": "rule",
+            "source_label": "規則式",
+            "fallback_reason": reason}
 
 
 _SENT_SPLIT = re.compile(r"[。！？!?\n]+")
@@ -823,7 +1131,12 @@ def render_sections(s):
                        for p in (r.get("points") or []) if str(p).strip()],
         })
     return {"points": points, "responders": responders,
-            "fallback": bool(s.get("fallback"))}
+            "fallback": bool(s.get("fallback")),
+            "source_label": s.get("source_label") or (
+                "規則式" if s.get("fallback") else "LLM"),
+            "fallback_reason": s.get("fallback_reason") or "",
+            "points_note": s.get("points_note") or "",
+            "fact_flags": s.get("fact_flags") or []}
 
 
 def render_markdown(s, heading="- "):

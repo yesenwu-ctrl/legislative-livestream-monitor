@@ -66,7 +66,9 @@ CREATE TABLE IF NOT EXISTS alerts (
     deadline TEXT,
     summary TEXT,
     points TEXT,
-    responders TEXT
+    responders TEXT,
+    structured_source TEXT,
+    fallback_reason TEXT
 );
 CREATE TABLE IF NOT EXISTS committee_turns (
     id INTEGER PRIMARY KEY,
@@ -105,6 +107,8 @@ _MIGRATIONS = (
     ("alerts", "summary", "TEXT"),
     ("alerts", "points", "TEXT"),
     ("alerts", "responders", "TEXT"),
+    ("alerts", "structured_source", "TEXT"),
+    ("alerts", "fallback_reason", "TEXT"),
 )
 
 
@@ -171,19 +175,23 @@ class Store:
                   deadline: str | None = None,
                   summary: str | None = None,
                   points: list[str] | None = None,
-                  responders: list[dict] | None = None) -> int:
+                  responders: list[dict] | None = None,
+                  structured_source: str | None = None,
+                  fallback_reason: str | None = None) -> int:
         cur = self.conn.execute(
             "INSERT INTO alerts (session_id, segment_id, level, start_sec,"
             " keywords, divisions, text, youtube_link, source, reason,"
-            " member, request, deadline, summary, points, responders)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " member, request, deadline, summary, points, responders,"
+            " structured_source, fallback_reason)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (session_id, segment_id, level, start,
              json.dumps(keywords, ensure_ascii=False),
              json.dumps(divisions, ensure_ascii=False),
              text, youtube_link, source, reason, member, request, deadline,
              summary,
              json.dumps(points or [], ensure_ascii=False),
-             json.dumps(responders or [], ensure_ascii=False)),
+             json.dumps(responders or [], ensure_ascii=False),
+             structured_source, fallback_reason),
         )
         self.conn.commit()
         return int(cur.lastrowid)

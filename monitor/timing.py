@@ -28,10 +28,12 @@ class TimingRecorder:
             yield
         finally:
             t1 = time.time()
+            start_ms = int(t0 * 1000)
+            end_ms = int(t1 * 1000)
             row = {"action": action,
-                   "start_ms": int(t0 * 1000),
-                   "end_ms": int(t1 * 1000),
-                   "duration_ms": int((t1 - t0) * 1000),
+                   "start_ms": start_ms,
+                   "end_ms": end_ms,
+                   "duration_ms": end_ms - start_ms,
                    "source": source, "start_sec": f"{start_sec:.3f}",
                    "member": member, "detail": detail,
                    "started_at": datetime.fromtimestamp(t0).isoformat(
