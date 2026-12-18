@@ -19,7 +19,7 @@ timeout: 1800     # 預設 1800 秒（牆鐘逾時）
 
 ## 流程（由 launchd 每 300 秒呼叫 `~/agent-bridge/bridge.py`）
 1. `git pull` `handoff` 分支；有 `inbox/*.md` 才啟動 Pi（無 prompt 只更新 `STATUS.md` 心跳，零 token）。
-2. 任務 worktree：`~/agent-bridge/worktrees/<任務名>`，分支 `handoff/<任務名>`（基於 `origin/main`），Pi cwd 於此。Pi 只能寫此 worktree、`handoff/outbox/`、`handoff/logs/`、`STATUS.md`；不得改 `main`；push 後由使用者核准合併。
+2. 任務 worktree：`~/agent-bridge/worktrees/<任務名>`，分支 `handoff-task/<任務名>`（基於 `origin/main`）。註：Git 不允許同時存在分支 `handoff` 與 `handoff/<任務名>`（ref 命名空間衝突），故任務分支用 `handoff-task/<任務名>`。，Pi cwd 於此。Pi 只能寫此 worktree、`handoff/outbox/`、`handoff/logs/`、`STATUS.md`；不得改 `main`；push 後由使用者核准合併。
 3. Pi 執行完，橋接層將 outbox/logs 帶回 `handoff` 分支、prompt 移 `archive/`、`STATUS.md` 設為「待評分」，commit 並 push `handoff`。
 4. 失敗（Pi 非零退出、逾時、連續 2 輪零變更、超 limits、main 被改動）寫入 `STATUS.md` 失敗原因並停下，等使用者處理，不自動重試超過 1 次。
 
