@@ -1,0 +1,35 @@
+{
+  "task": "008-merge-to-main",
+  "status": "待評分",
+  "start": "2026-12-19T07:08:07.315+08:00",
+  "end": "2026-12-19T07:16:05.284+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 23,
+  "cost_usd": 0.035484,
+  "duration_sec": 475.043,
+  "main_sha_before": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "main_sha_after": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/008-merge-to-main",
+  "task_branch": "handoff-task/008-merge-to-main",
+  "outbox_files": [
+    "008-merge-to-main/actions.csv",
+    "008-merge-to-main/report.md",
+    "008-merge-to-main/run-metrics.json",
+    "008-merge-to-main/timing-1118-rule-fallback.csv",
+    "008-merge-to-main/timing-91app.csv",
+    "008-merge-to-main/timing.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/008-merge-to-main-20261219T070807315-pi-events-attempt1.jsonl",
+    "handoff/logs/008-merge-to-main-20261219T070807315-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}

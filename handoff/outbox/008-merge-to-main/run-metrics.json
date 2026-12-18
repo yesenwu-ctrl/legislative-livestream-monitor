@@ -1,0 +1,102 @@
+{
+  "main_new_commit": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "main_merge_commit": "a0f03b85c21f194e71e85da14b7649025960fecb",
+  "task_branch": "handoff-task/008-merge-to-main",
+  "code_fix_commit": "bb0abef",
+  "source_branches": {
+    "handoff-task/002a-identity-points": "7468073",
+    "handoff-task/002b-signal-readable": "9b2dcca",
+    "handoff-task/004-readable-attribution": "152a7aa",
+    "handoff-task/005-readable-attribution-v2": "5eefcac",
+    "handoff-task/006-residual-fixes": "bc4a3d4"
+  },
+  "tests": {
+    "pre_merge": {
+      "tests": 300,
+      "result": "OK",
+      "time": "97.048s"
+    },
+    "post_fix": {
+      "tests": 305,
+      "result": "OK",
+      "time": "94.331s"
+    },
+    "current_verification_main": {
+      "tests": 305,
+      "result": "OK",
+      "time": "81.986s",
+      "commit": "64da6b9"
+    }
+  },
+  "regression_1118": {
+    "commit": "64da6b9",
+    "segments": 651,
+    "unidentified": 33,
+    "unidentified_rate": 0.0507,
+    "cards": 9,
+    "members_with_cards": 9,
+    "one_card_per_member_rate": 1.0,
+    "suppressed": 25,
+    "suppressed_reasons": {
+      "role_chair": 21,
+      "role_unknown": 2,
+      "role_official": 1,
+      "invite_only": 1
+    },
+    "dual_threshold_fail": 0,
+    "structured_max_ms": 18926,
+    "structured_durations_ms": [
+      14466,
+      14333,
+      15368,
+      15937,
+      13998,
+      12052,
+      13395,
+      8645,
+      18926
+    ],
+    "points_distribution": {
+      "2": 1,
+      "3": 4,
+      "4": 2,
+      "5": 2
+    },
+    "timing_rows": 1989,
+    "timing_complete": 1989,
+    "timing_rate": 1.0,
+    "run_start_ms": 1797635502616,
+    "run_end_ms": 1797635653220
+  },
+  "regression_rule_fallback": {
+    "commit": "64da6b9",
+    "segments": 651,
+    "unidentified": 33,
+    "unidentified_rate": 0.0507,
+    "cards": 9,
+    "members_with_cards": 9,
+    "one_card_per_member_rate": 1.0,
+    "timing_rows": 1989,
+    "timing_complete": 1989,
+    "timing_rate": 1.0
+  },
+  "regression_91app": {
+    "commit": "64da6b9",
+    "cards": 1,
+    "fact_diffs": 0,
+    "timing_rows": 133,
+    "timing_complete": 133,
+    "timing_rate": 1.0,
+    "note": "fresh LLM 3 點摘要含 1329 個品牌、480 萬消費者、約 280 萬次入侵、10 月 16 日、林宜敬；原文皆可對應（ASR 錯字/日期格式已校正），無錯寫或新增事實。黃雅萍未列入本次 fresh 3 點摘要，非事實差異；005/006 定稿基準卡保留完整六項。"
+  },
+  "verified_main_commit": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "current_attempt": {
+    "start_ms": 1797635287315,
+    "started_at": "2026-12-19T07:08:07.315+08:00",
+    "end_ms": 1797635746766,
+    "ended_at": "2026-12-19T07:15:46.766+08:00",
+    "main_sha_before": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+    "main_sha_after": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+    "note": "本輪重跑確認 main 已含合併與修正，未改動 origin/main；補跑全套測試與 dev 回歸、更新 outbox 與 timing。"
+  }
+}
