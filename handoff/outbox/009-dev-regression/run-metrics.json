@@ -1,0 +1,194 @@
+{
+  "task": "009-dev-regression",
+  "main_commit": "5f1e0f2e2402892c5b224a6147d42a748ce53ac0",
+  "task_start_ms": 1797636068767,
+  "task_started_at": "2026-12-19T07:21:08.767+08:00",
+  "regression_start_ms": 1797636574995,
+  "regression_started_at": "2026-12-19T07:29:34.995+08:00",
+  "regression_end_ms": 1797638045888,
+  "regression_ended_at": "2026-12-19T07:54:05.888+08:00",
+  "regression_duration_ms": 1470893,
+  "settings": {
+    "source_db": "data/db/1118-full2.db (651 segments, Breeze-ASR-25-mlx-q8 replay)",
+    "structured": true,
+    "punctuate": false,
+    "screen_video": "https://www.youtube.com/watch?v=UzvrEwwLUCk (720p format 136) + /private/tmp/pi-009/1118-720p.mp4",
+    "screen_interval_sec": 3.0,
+    "screen_offset": 0.0,
+    "ivod_page_attempted": "https://ivod.ly.gov.tw/Play/Full/300K/17848",
+    "ivod_enabled": false,
+    "llm": "Gemini 429 (monthly spending cap) -> Ollama qwen3.5:9b-mlx",
+    "chair": "林俊憲",
+    "official": "林宜敬 部長"
+  },
+  "metrics": {
+    "case": "1118-production",
+    "segments": 651,
+    "unidentified": 6,
+    "unidentified_rate": 0.0092,
+    "turns": 23,
+    "member_turns": 23,
+    "carded_turns": 10,
+    "alerts": 10,
+    "members_with_cards": 10,
+    "one_card_per_member_rate": 1.0,
+    "card_counts": {
+      "陳雪生": 1,
+      "萬美玲": 1,
+      "洪孟楷": 1,
+      "林俊憲": 1,
+      "許智傑": 1,
+      "邱若華": 1,
+      "賴士葆": 1,
+      "黃健豪": 1,
+      "李昆澤": 1,
+      "王安祥": 1
+    },
+    "points_dist": {
+      "3": 6,
+      "4": 3,
+      "5": 1
+    },
+    "elapsed": 1471.511,
+    "structured": true,
+    "strip_samples": 2871,
+    "strip_left_hits": 546,
+    "strip_right_hits": 546,
+    "strip_wall_hits": 976,
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1993,
+      "complete": 1993,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 10,
+        "structured": 10,
+        "persist_card": 10,
+        "notify": 10
+      },
+      "first_start_ms": 1797636574995,
+      "last_end_ms": 1797638045888,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    },
+    "timing-91app.csv": {
+      "rows": 133,
+      "complete": 133,
+      "rate": 1.0,
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1
+      },
+      "first_start_ms": 1797636654894,
+      "last_end_ms": 1797636695357,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    }
+  },
+  "screen": {
+    "samples": 2871,
+    "left_hits": 546,
+    "right_hits": 546,
+    "wall_hits": 976,
+    "calibrated": true,
+    "degraded": false,
+    "left_names": {
+      "陳雪生": 4,
+      "萬美玲": 83,
+      "洪孟楷": 10,
+      "陳清龍": 87,
+      "林俊憲": 68,
+      "徐富癸": 53,
+      "許智傑": 41,
+      "邱若華": 11,
+      "魯明哲": 75,
+      "黃健豪": 57,
+      "游顥": 6,
+      "李昆澤": 51
+    },
+    "right_names": {
+      "陳金德": 209,
+      "林俊秀": 133,
+      "林宜敬": 187,
+      "蔡福隆": 15,
+      "陳為祥": 2
+    }
+  },
+  "app91": {
+    "cards": 1,
+    "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+    "points": 3,
+    "responders": 2,
+    "fact_checks": {
+      "91APP": [
+        true,
+        true
+      ],
+      "1329": [
+        true,
+        true
+      ],
+      "480萬": [
+        true,
+        true
+      ],
+      "280萬": [
+        true,
+        true
+      ],
+      "10月16日": [
+        true,
+        true
+      ],
+      "林宜敬": [
+        true,
+        false
+      ],
+      "黃雅萍": [
+        true,
+        false
+      ]
+    },
+    "numeric_missing": [],
+    "diff_count": 0
+  },
+  "anomalies": [
+    "IVOD 發言名單：11/18 為 VOD 回放，正式 CLI --ivod-page 嘗試 https://ivod.ly.gov.tw/Play/Full/300K/17848 解析不到 setStatusParm，helper 明示降級為姓名條／唱名（ivod_enabled=false）。",
+    "姓名條 OCR：實際 720p 影片 3 秒步進 2,871 格，left 546 命中、right 546 命中、wall 976 命中；校準 true、結束時未達 degraded。左側 OCR 出現 陳雪生 4 格，導致 #1 卡（00:20:45，公共工程委員會陳金德業務報告段）被姓名條補位為陳雪生，屬誤歸屬異常。",
+    "摘錄：Gemini 全部 429（monthly spending cap）→ 本機 Ollama qwen3.5:9b-mlx，10 張卡皆 ollama structured。",
+    "ASR 沿用既有 1118-full2.db 651 段回放，不重跑 Breeze ASR（同 008 開發場回歸）。",
+    "部分卡片要點含「（原文要點不足）」佔位（#1、#6、#7），原文照列不修改。"
+  ]
+}
