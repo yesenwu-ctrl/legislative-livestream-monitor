@@ -1,0 +1,34 @@
+{
+  "task": "002a-identity-points",
+  "status": "待評分",
+  "start": "2026-12-18T14:40:48.232+08:00",
+  "end": "2026-12-18T15:27:54.302+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 50,
+    "max_cost": 2.0,
+    "timeout": 1800
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 2,
+  "returncode": 0,
+  "turns": 43,
+  "cost_usd": 0.072556,
+  "duration_sec": 1292.666,
+  "main_sha_before": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "main_sha_after": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/002a-identity-points",
+  "task_branch": "handoff-task/002a-identity-points",
+  "outbox_files": [
+    "002a-identity-points/report.md",
+    "002a-identity-points/timing-91app.csv",
+    "002a-identity-points/timing.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/002a-identity-points-20261218T144048232-pi-events-attempt1.jsonl",
+    "handoff/logs/002a-identity-points-20261218T144048232-pi-events-attempt2.jsonl",
+    "handoff/logs/002a-identity-points-20261218T144048232-pi-stderr-attempt1.log",
+    "handoff/logs/002a-identity-points-20261218T144048232-pi-stderr-attempt2.log"
+  ],
+  "task_branch_status": "pushed handoff-task/002a-identity-points"
+}
