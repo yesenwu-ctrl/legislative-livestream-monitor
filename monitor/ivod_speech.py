@@ -189,3 +189,32 @@ def arbitrate_priority(ivod_speaking: str, strip_confirmed: str,
         return voice, (f"【待核對】輪次交界：唱名={voice}，"
                        f"IVOD發言中={ivod_speaking}（每分鐘更新，待下一輪確認）")
     return voice, ""
+
+def make_ivod_client_from_page(page_url: str, poll_interval: float = POLL_INTERVAL,
+                               fetch_html_fn=None, **client_kwargs):
+    """從 IVOD /Live/Single/… 頁面建立 IvodSpeechClient。
+
+    這是 CLI 正式接線入口：抓頁面 → parse_set_status_parm（含 CSRF）
+    → 建 client；頁面解析不到或網路失敗時回 None，由呼叫端明示降級。
+    ``fetch_html_fn`` 可注入 mock（單元測試不需網路）。
+    """
+    try:
+        if fetch_html_fn is not None:
+            html = fetch_html_fn(page_url)
+        else:
+            req = urllib.request.Request(
+                page_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                html = resp.read().decode("utf-8", "replace")
+    except Exception as exc:
+        print(f"[IVOD發言名單] 初始化失敗，降級姓名條／唱名：{exc!r}",
+              file=sys.stderr)
+        return None
+    params = parse_set_status_parm(html or "")
+    if not params:
+        print("[IVOD發言名單] 頁面解析不到 setStatusParm，"
+              "降級姓名條／唱名", file=sys.stderr)
+        return None
+    return IvodSpeechClient(params=params, poll_interval=poll_interval,
+                            **client_kwargs)
+

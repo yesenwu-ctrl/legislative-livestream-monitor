@@ -2,6 +2,7 @@
 import unittest
 
 from monitor.ivod_speech import (IvodSpeechClient, arbitrate_priority,
+                                 make_ivod_client_from_page,
                                  parse_set_status_parm,
                                  parse_status_response)
 
@@ -57,6 +58,32 @@ class ClientTest(unittest.TestCase):
             raise RuntimeError("net down")
         client = IvodSpeechClient(fetch_fn=boom)
         self.assertIsNone(client.poll(0))
+
+
+class WiringTest(unittest.TestCase):
+    def test_make_client_from_live_page(self):
+        html = ('<meta name="csrf-token" content="tok123" />'
+                'setStatusParm("9", "8","22155","16_9","B")')
+        client = make_ivod_client_from_page(
+            "https://ivod.ly.gov.tw/Live/Single/9/22155/live/09:00",
+            poll_interval=30, fetch_html_fn=lambda url: html)
+        self.assertIsNotNone(client)
+        self.assertEqual(client.params["meetid"], "22155")
+        self.assertEqual(client.params["csrf_token"], "tok123")
+        self.assertEqual(client.poll_interval, 30)
+
+    def test_make_client_degrades_when_page_has_no_params(self):
+        client = make_ivod_client_from_page(
+            "https://example.invalid", fetch_html_fn=lambda url: "<html/>")
+        self.assertIsNone(client)
+
+    def test_cli_parser_has_ivod_page(self):
+        from monitor.cli import build_parser
+        args = build_parser().parse_args(
+            ["--file", "a.m4a", "--ivod-page",
+             "https://ivod.ly.gov.tw/Live/Single/9/22155/live/09:00"])
+        self.assertIn("ivod.ly.gov.tw", args.ivod_page)
+        self.assertEqual(args.ivod_poll_seconds, 60.0)
 
 
 class PriorityTest(unittest.TestCase):

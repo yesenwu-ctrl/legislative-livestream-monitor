@@ -42,7 +42,7 @@ from .screen_tracker import (CONFIRM_MIN_RATIO, CONFIRM_MIN_READS,
 
 LEFT_STRIP = (0.030, 0.18, 0.145, 0.78)
 RIGHT_STRIP = (0.875, 0.21, 0.985, 0.80)
-WALL_CLOCK_BOX = (0.42, 0.90, 0.85, 1.00)
+WALL_CLOCK_BOX = (0.40, 0.89, 0.785, 0.985)
 BOUNDARY_GUARD = 30.0
 WALL_RECALIBRATE = 600.0
 WALL_DEGRADE_AFTER = 120.0
@@ -83,9 +83,11 @@ _WALL_RE = re.compile(
 
 
 def parse_wall_clock(text: str) -> float | None:
-    m = _WALL_RE.search(text or "")
+    # OCR 常把 ":" 認成 ";"、"：" 或全形；先正規化再解析
+    norm = re.sub(r"[；;：]", ":", text or "")
+    m = _WALL_RE.search(norm)
     if not m:
-        m2 = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", text or "")
+        m2 = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", norm)
         if not m2:
             return None
         h, mi, s = (int(x) for x in m2.groups())
@@ -214,11 +216,15 @@ def ocr_strip_frame(frame_path, legislators, officials):
         return StripSignal(t=0.0)
     w, h = frame.size
 
-    def crop_text(box, lang="chi_tra_vert", psm=5):
+    def crop_text(box, lang="chi_tra_vert", psm=5,
+                  grayscale=False, scale=2):
+        from PIL import ImageOps
         x0, y0, x1, y1 = box
         crop = frame.crop((int(w * x0), int(h * y0),
                            int(w * x1), int(h * y1)))
-        crop = crop.resize((crop.width * 2, crop.height * 2))
+        if grayscale:
+            crop = ImageOps.autocontrast(crop.convert("L"))
+        crop = crop.resize((crop.width * scale, crop.height * scale))
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "strip.png"
             crop.save(p)
@@ -226,8 +232,11 @@ def ocr_strip_frame(frame_path, legislators, officials):
 
     raw_left = crop_text(LEFT_STRIP)
     raw_right = crop_text(RIGHT_STRIP)
-    # 牆鐘是水平數字（11-18-115 10:04:16），chi_tra 讀不出，用 eng
-    wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7)
+    # 牆鐘是水平數字（11-18-115 10:04:16），chi_tra 讀不出，用 eng。
+    # 裁切框須涵蓋完整時間（原 0.42 起點在 1280x720 會切掉最左字；
+    # 0.85 終點含右側箭頭/QR 干擾），灰階對比＋3x 放大提升 psm7 命中。
+    wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7,
+                          grayscale=True, scale=3)
     return StripSignal(
         t=0.0,
         left=fuzzy_match_name(raw_left, legislators),
@@ -260,6 +269,10 @@ class NameStripTracker:
             self.aligner.offset = self._known_offset
             self.aligner.calibrated = True
         self._last_sample = -1e18
+        # audio_wall_start 校準：單格誤讀與重複抽 t=0 的防護
+        self._wall_candidates = []
+        self._calib_attempts = 0
+        self._calib_last_t = -1e18
         self.enabled = enabled
         self.disabled_reason = ""
         self._thread = None
@@ -318,22 +331,55 @@ class NameStripTracker:
             self._feed_wall(sig)
         return sig
 
+    def _accept_wall_sample(self, yt_t, wall):
+        """audio_wall_start 模式收牆鐘樣本：需兩格一致才校準，
+        避免單格 OCR 誤讀把 offset 鎖到影片外；已校準後忽略離群值。"""
+        cand = (float(wall) - self._audio_wall_start) - float(yt_t)
+        if self.aligner.calibrated:
+            if abs(cand - self.aligner.offset) > 300.0:
+                return
+            self.aligner.add(yt_t, wall, 0.0, self._audio_wall_start)
+            return
+        self._wall_candidates.append((yt_t, cand))
+        del self._wall_candidates[:-10]
+        cluster = sorted(o for _, o in self._wall_candidates
+                         if abs(o - cand) <= 120.0)
+        if len(cluster) < 2:
+            return
+        offset = cluster[len(cluster) // 2]
+        self.aligner.samples.append((yt_t, offset))
+        self.aligner.offset = offset
+        self.aligner.calibrated = True
+        self.aligner._last_calibrate = yt_t
+        self.aligner.last_wall_t = yt_t
+
     def _feed_wall(self, sig):
         """每格牆鐘讀值餵給 WallAligner：首次校準、續期（last_wall_t）、
         每 10 分鐘重校 offset。"""
         if self._audio_wall_start is not None:
             # 音訊 t=0 牆鐘固定；任一份影格牆鐘都能解出影像→音訊偏移
-            self.aligner.add(sig.t, sig.wall, 0.0, self._audio_wall_start)
+            self._accept_wall_sample(sig.t, sig.wall)
         elif self._known_offset is not None:
             # 已知 screen_offset：用一致的 (t, wall) 樣本維持校準與續期
             self.aligner.add(sig.t, sig.wall,
                              sig.t + self._known_offset, sig.wall)
 
-    def _ensure_calibrated(self):
-        """audio_wall_start 模式：先抽一格讀影像牆鐘，立即求出偏移。"""
+    def _ensure_calibrated(self, t=0.0):
+        """audio_wall_start 模式：最多嘗試 2 次且相隔 60 秒媒體時間，
+        不在每個 chunk 重吸 t=0 影格（原 Bug：牆鐘漏讀時每 chunk 跑
+        3 次 tesseract，整場卡死）。主要校準仍由 advance_to 的
+        後續影格樣本完成。"""
         if (self.aligner.calibrated or self._audio_wall_start is None
                 or not self.enabled):
             return
+        t = float(t or 0.0)
+        if self._calib_attempts >= 2:
+            return
+        if (self._calib_attempts
+                and t - self._calib_last_t < 60.0):
+            return
+        self._calib_attempts += 1
+        self._calib_last_t = t
         try:
             raw = self._sample_fn(0.0)
         except Exception:
@@ -345,7 +391,7 @@ class NameStripTracker:
         else:
             wall = getattr(raw, "wall", None)
         if wall is not None:
-            self.aligner.add(0.0, wall, 0.0, self._audio_wall_start)
+            self._accept_wall_sample(0.0, wall)
 
     def advance_to(self, t):
         """依媒體時間（音訊座標）補抽到 t 的姓名條訊號。
@@ -355,7 +401,7 @@ class NameStripTracker:
         """
         if not self.enabled:
             return
-        self._ensure_calibrated()
+        self._ensure_calibrated(t)
         self.sample(self.aligner.to_yt(t))
 
     def start_background(self, start_t=0.0):
@@ -395,7 +441,7 @@ class NameStripTracker:
         return any(abs(t - c) <= BOUNDARY_GUARD for c in changes)
 
     def arbitrate_at(self, t, voice_member, text=""):
-        self._ensure_calibrated()
+        self._ensure_calibrated(t)
         yt_t = self.aligner.to_yt(t)
         self.sample(yt_t)
         questioner, respondent, conf_q, _conf_r = self.pair_at(yt_t)
