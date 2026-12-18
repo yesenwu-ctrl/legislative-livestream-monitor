@@ -128,7 +128,7 @@ def _structured(window: str, hits, enabled: bool = True, roster=None,
                                 rule_window=rule_window)
     try:
         from .alert_format import structure
-        out = structure(window, list(hits or []), timeout=60, roster=roster)
+        out = structure(window, list(hits or []), timeout=120, roster=roster)
         if out is None:
             return _rule_structured(window, hits, roster, questioner,
                                     primary_official,

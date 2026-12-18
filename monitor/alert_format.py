@@ -66,6 +66,8 @@ PROMPT = (
     "受質詢人的 points 只能寫該官員實際說出的實質回答，不得抄委員的提問句、不得寫「來請說明」「你有說明的也沒說明」這類無內容短句；"
     "若該官員沒有實質回答，points 必須是空陣列；同一句不得同時出現在質詢重點與回應。"
     "質詢重點每點不得超過80字，不得把多段原文用分號串成一點；每點必須是改寫後的完整句並有標點。"
+    "responders points 也必須改寫成不超過80字的完整句，不得直接照抄逐字稿原文長段。"
+    "質詢重點必含原文所有關鍵數字與日期：品牌數、受影響人數、每日攻擊/入侵次數、金額、期限、公告日；不可省略。"
     "若逐字稿只出現職稱（例如「請副署長說明」），用官員名冊對應姓名與職稱。"
     "responders 只能有一位 role=主要（首先答詢者），其餘皆為輔助；輔助 note 必須用逐字稿行首 [HH:MM:SS] 標出交接時間並引原話，"
     "例如「02:01:06 部長說『請副署長說明』後接手」。"
@@ -192,17 +194,23 @@ def llm_structure(text, timeout=180, officials=None):
                           "stream": False, "think": False, "format": "json"}).encode()
     req = urllib.request.Request(OLLAMA_URL, data=payload,
                                  headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        out = json.loads(data.get("response") or "{}")
-    except Exception as exc:
-        _last_ollama_fail = f"{type(exc).__name__}: {str(exc)[:160]}"
+    out = None
+    last_err = ""
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            out = json.loads(data.get("response") or "{}")
+            if isinstance(out.get("points"), list) and out["points"]:
+                last_err = ""
+                break
+            last_err = "回傳無 points"
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {str(exc)[:160]}"
+            out = None
+    if not out or not isinstance(out.get("points"), list) or not out["points"]:
+        _last_ollama_fail = last_err or "回傳無 points"
         _log_llm(f"Ollama 失敗：{_last_ollama_fail}（model={OLLAMA_MODEL}）")
-        return None
-    if not isinstance(out.get("points"), list) or not out["points"]:
-        _last_ollama_fail = "回傳無 points"
-        _log_llm("Ollama 回傳無 points")
         return None
     _last_ollama_fail = ""
     out.setdefault("responders", [])
@@ -619,6 +627,68 @@ def _overlap_ratio(a, b):
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
+def _raw_norm(t):
+    return re.sub(r"[\W_]+", "", re.sub(r"\[[0-9:]+\]", "", str(t or "")))
+
+
+def _is_verbatim_raw(point, source):
+    q = _raw_norm(point)
+    src = _raw_norm(source)
+    if len(q) < 24 or not src:
+        return False
+    return q in src
+
+
+def _append_missing_key_facts(out, source, max_points=5):
+    """LLM 改寫漏掉關鍵數字/日期時，只補單一含該數字的原文短句（不串多段）。"""
+    pts = [str(x).strip() for x in out.get("points") or [] if str(x).strip()]
+    rendered = _raw_norm(" ".join(pts) + " " + " ".join(
+        " ".join(str(q) for q in (r.get("points") or []))
+        for r in (out.get("responders") or [])) + " " + str(out.get("summary") or ""))
+    src = str(source or "")
+    missing = []
+    for tok in _FACT_TOKEN_RE.findall(src):
+        t = re.sub(r"\s+", "", tok)
+        key = _raw_norm(t)
+        digits = re.sub(r"[^0-9]", "", t)
+        high_value = bool(re.search(r"萬|億|%|％|元|月|筆|件", t)) or len(digits) >= 3
+        if not high_value or len(key) < 2 or key in rendered or t in missing:
+            continue
+        missing.append(t)
+    for tok in missing:
+        # 找含該 token 的單一逐字稿行
+        line = next((ln for ln in re.split(r"[\n]", src)
+                     if re.sub(r"\s+", "", tok) in re.sub(r"\s+", "", ln)), "")
+        if not line:
+            continue
+        line = re.sub(r"\[[0-9:]+\]", "", line)
+        num = re.sub(r"[^0-9]", "", tok)[:6]
+        m = re.search(re.escape(num), line) if num else None
+        idx = m.start() if m else line.find(tok[:3])
+        if idx < 0:
+            continue
+        # 取數字前後單一短句，不跨行、不串多段
+        pre = line[:idx]
+        cut = max(pre.rfind(x) for x in "，,。！？!?、；;")
+        stem = pre[cut+1:] if cut >= 0 else pre[-24:]
+        post = line[idx:]
+        mend = min([x for x in [len(post)] + [post.find(c) for c in "，,。！？!?、；;" if post.find(c) > 0]])
+        tail = post[:mend]
+        piece = (stem + tail).strip()
+        piece = normalize_zh_numerals(piece)
+        piece = _fit_point_len(piece, 80)
+        if len(piece) < 6 or any(_overlap_ratio(piece, p) >= 0.7 for p in pts):
+            continue
+        # 已滿 5 點時替換最後一點（避免灌水超過 5 點）
+        if len(pts) >= max_points:
+            pts[-1] = piece
+        else:
+            pts.append(piece)
+        rendered = _raw_norm(" ".join(pts))
+    out["points"] = pts
+    return out
+
+
 def clean_response_points(out, questioner="", chair="", source="",
                           primary_official="", focus_keywords=None):
     """受質詢人回應句歸屬護欄：去委員問句／空話／重複／跨機關段落。"""
@@ -631,7 +701,7 @@ def clean_response_points(out, questioner="", chair="", source="",
                  "發包", "主委")
     allow_eng = any(any(t in k for t in eng_terms) for k in kws)
     def keep_point(p, is_response=False):
-        t = re.sub(r"\s+", " ", str(p or "")).strip()
+        t = re.sub(r"\s+", " ", _strip_time_prefix(str(p or ""))).strip()
         if len(t) < 4:
             return False
         if re.fullmatch(r"[（(]?本輪無[^）)]*[）)]?", t):
@@ -658,6 +728,9 @@ def clean_response_points(out, questioner="", chair="", source="",
                     return False
         # 混議題輪次：焦點不含工程會時，排除工程會段落
         if (not allow_eng) and any(x in t for x in eng_terms):
+            return False
+        # LLM 改寫路徑不得保留逐字稿原文長段（規則式對照不在此限）
+        if (not is_rule) and _is_verbatim_raw(t, source):
             return False
         return True
     out["points"] = [p for p in out.get("points") or []
@@ -833,6 +906,7 @@ def guard_role_reversal(out, text, officials=None, roster=None,
     out = clean_response_points(
         out, questioner=questioner, chair=chair, source=text,
         primary_official=primary_official, focus_keywords=focus_keywords)
+    # LLM 不以原始 ASR 段落補點；關鍵事實由 prompt 要求，不足時明標
     # 3–5 點；LLM 不足時明標「（原文要點不足）」不補原始 ASR
     try:
         out = ensure_points_range(out, text, keywords=focus_keywords,
@@ -1108,9 +1182,8 @@ def ensure_points_range(out, source, keywords=None, min_points=3,
     if not pts:
         pts = ["（原文要點不足）"]
     elif len(pts) < min_points:
-        last = pts[-1].rstrip("。")
-        if "（原文要點不足）" not in last:
-            pts[-1] = ensure_sentence_end(last + "（原文要點不足）")
+        if not any("（原文要點不足）" in str(x) for x in pts):
+            pts.append("（原文要點不足）")
         out["points_note"] = "原文要點不足"
     out["points"] = pts
     return out
