@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .notify import Alert, format_timestamp
+from .smoothing import ensure_sentence_end
 
 DEFAULT_ENDPOINT = "https://api.line.me/v2/bot/message/push"
 DEFAULT_KEYCHAIN_SERVICE = "pi-line-channel-token"
@@ -143,7 +144,8 @@ def build_card(alert: Alert, *, meeting: str = "", stage1: bool = False) -> dict
     if not stage1:
         body_contents += [
             _row("應分派", divisions),
-            *([_row("摘要", alert.summary[:90])] if alert.summary else []),
+            *([_row("摘要", ensure_sentence_end(alert.summary[:90]))]
+              if alert.summary else []),
         ]
     structured = getattr(alert, 'structured', None)
     if structured:

@@ -1,0 +1,110 @@
+import unittest
+
+from monitor.residual_checks import (cross_card_annotations,
+                                     detect_cross_card_contradictions,
+                                     extract_direction_number_claims,
+                                     find_chair_rollcall,
+                                     format_attribution_basis,
+                                     validate_attribution_basis)
+
+
+class CrossCardContradictionTests(unittest.TestCase):
+    def _cards(self):
+        return [
+            {"id": 6, "case": "headline", "member": "賴士葆",
+             "keywords": ["數發部", "資通安全署", "91APP"],
+             "points": ["委員要求說明民眾求償機制。"],
+             "responders": [{"role": "輔助", "name": "蔡福隆",
+                             "title": "資通安全署署長", "points": [
+                                 "署長說明依個資法可提團體訴訟，每人最低500元、最高2億元。"]}]},
+            {"id": 7, "case": "headline", "member": "黃健豪",
+             "keywords": ["數發部", "91APP"],
+             "points": ["委員指出91APP等外洩事件影響480萬人，若每人賠500元。"],
+             "responders": [{"role": "主要", "name": "林宜敬",
+                             "title": "數位發展部部長", "points": [
+                                 "部長說明客戶求償每人最高500元，累計上限2億元，金額相當大。"]}]},
+            {"id": 3, "case": "headline", "member": "林俊憲",
+             "keywords": ["電子商務"],
+             "points": ["委員質疑目標會員4,000家，目前僅2,350家。"],
+             "responders": []},
+        ]
+
+    def test_opposite_direction_same_number_and_keyword_flagged(self):
+        findings = detect_cross_card_contradictions(self._cards())
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual(f["number"], "500")
+        self.assertEqual(f["status"], "跨卡矛盾待核對")
+        self.assertEqual({f["card_a_id"], f["card_b_id"]}, {6, 7})
+        self.assertEqual({f["card_a_direction"], f["card_b_direction"]},
+                         {"最低", "最高"})
+        self.assertIn("91app", f["shared_keywords"])
+        ann = cross_card_annotations(findings)
+        self.assertIn("跨卡矛盾待核對", ann[6][0])
+        self.assertIn("#7", ann[6][0])
+        self.assertIn("#6", ann[7][0])
+        self.assertIn("每人最高500元", ann[6][0])
+        self.assertIn("每人最低500元", ann[7][0])
+
+    def test_same_direction_or_unrelated_keyword_not_flagged(self):
+        cards = [
+            {"id": 1, "case": "headline", "member": "甲",
+             "keywords": ["數發部"], "points": ["每人最高500元。"],
+             "responders": []},
+            {"id": 2, "case": "headline", "member": "乙",
+             "keywords": ["數發部"], "points": ["每人最高500元。"],
+             "responders": []},
+            {"id": 3, "case": "headline", "member": "丙",
+             "keywords": ["電子商務"], "points": ["每人最低500元。"],
+             "responders": []},
+        ]
+        self.assertEqual(detect_cross_card_contradictions(cards), [])
+
+    def test_extract_claims_pairs_direction_with_number(self):
+        claims = extract_direction_number_claims("每人最低500元、最高2億元。")
+        by_num = {c["number"]: c for c in claims}
+        self.assertEqual(by_num["500"]["direction"], "最低")
+        self.assertEqual(by_num["2"]["direction"], "最高")
+
+    def test_attribution_evidence_formats_and_ban_template(self):
+        roll = {"type": "chair_rollcall", "segment_id": 126,
+                "quote": "有請書發部林荊進部長", "start_sec": 2161.056,
+                "end_sec": 2164.48, "source_segment_id": 131,
+                "source_sec": 2244.928}
+        b1 = format_attribution_basis(roll)
+        self.assertIn("主席唱名原句：seg126", b1)
+        self.assertIn("有請書發部林荊進部長", b1)
+        self.assertIn("seg131@2244.928s", b1)
+        self.assertTrue(validate_attribution_basis(b1))
+        b2 = format_attribution_basis({
+            "type": "strip_hit", "member": "賴士葆",
+            "start_sec": 6387.0, "end_sec": 6878.0, "confirmed_sec": 60})
+        self.assertIn("姓名條命中：賴士葆 6387.000s–6878.000s", b2)
+        self.assertTrue(validate_attribution_basis(b2))
+        b3 = format_attribution_basis({
+            "type": "ivod_list", "member": "林宜敬", "time_sec": 2244.928,
+            "quote": "發言中"})
+        self.assertIn("IVOD發言名單：林宜敬", b3)
+        self.assertTrue(validate_attribution_basis(b3))
+        self.assertFalse(validate_attribution_basis(
+            "官員名冊職稱＋原文語意比對；非循環引句"))
+        with self.assertRaises(ValueError):
+            format_attribution_basis({"type": "chair_rollcall"})
+        with self.assertRaises(ValueError):
+            format_attribution_basis({"type": "unknown"})
+
+    def test_find_chair_rollcall_prefers_actual_short_chair_cue(self):
+        segs = [
+            (1, 100.0, 125.0, "委員甲", "落落長前言請林部長回答很多問題"),
+            (2, 130.0, 133.4, "主席", "好 我們有請數發部林部長"),
+            (3, 135.0, 160.0, "委員甲", "質詢內容"),
+        ]
+        ev = find_chair_rollcall(segs, "林宜敬", "部長", target_sec=135.0,
+                                 chair_name="主席")
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["segment_id"], 2)
+        self.assertIn("林部長", ev["quote"])
+
+
+if __name__ == "__main__":
+    unittest.main()

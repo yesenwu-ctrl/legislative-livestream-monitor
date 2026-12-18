@@ -64,7 +64,33 @@ CREATE TABLE IF NOT EXISTS alerts (
     member TEXT,
     request TEXT,
     deadline TEXT,
-    summary TEXT
+    summary TEXT,
+    points TEXT,
+    responders TEXT,
+    structured_source TEXT,
+    fallback_reason TEXT,
+    cross_card_flags TEXT
+);
+CREATE TABLE IF NOT EXISTS committee_turns (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    member TEXT,
+    role TEXT,
+    start_sec REAL NOT NULL,
+    end_sec REAL NOT NULL,
+    card_id INTEGER REFERENCES alerts(id),
+    card_start_sec REAL,
+    reason TEXT,
+    evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS committee_suppressed (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    start_sec REAL NOT NULL,
+    member TEXT,
+    role TEXT,
+    keywords TEXT,
+    reason TEXT
 );
 """
 
@@ -80,6 +106,11 @@ _MIGRATIONS = (
     ("alerts", "request", "TEXT"),
     ("alerts", "deadline", "TEXT"),
     ("alerts", "summary", "TEXT"),
+    ("alerts", "points", "TEXT"),
+    ("alerts", "responders", "TEXT"),
+    ("alerts", "structured_source", "TEXT"),
+    ("alerts", "fallback_reason", "TEXT"),
+    ("alerts", "cross_card_flags", "TEXT"),
 )
 
 
@@ -144,20 +175,36 @@ class Store:
                   source: str = "unknown", reason: str | None = None,
                   member: str | None = None, request: str | None = None,
                   deadline: str | None = None,
-                  summary: str | None = None) -> int:
+                  summary: str | None = None,
+                  points: list[str] | None = None,
+                  responders: list[dict] | None = None,
+                  structured_source: str | None = None,
+                  fallback_reason: str | None = None) -> int:
         cur = self.conn.execute(
             "INSERT INTO alerts (session_id, segment_id, level, start_sec,"
             " keywords, divisions, text, youtube_link, source, reason,"
-            " member, request, deadline, summary)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " member, request, deadline, summary, points, responders,"
+            " structured_source, fallback_reason)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (session_id, segment_id, level, start,
              json.dumps(keywords, ensure_ascii=False),
              json.dumps(divisions, ensure_ascii=False),
              text, youtube_link, source, reason, member, request, deadline,
-             summary),
+             summary,
+             json.dumps(points or [], ensure_ascii=False),
+             json.dumps(responders or [], ensure_ascii=False),
+             structured_source, fallback_reason),
         )
         self.conn.commit()
         return int(cur.lastrowid)
+
+    def set_alert_cross_card_flags(self, alert_id: int,
+                                    notes: list[str] | None = None) -> None:
+        """記錄跨卡矛盾待核對標記（供出卡／事實核對稽核）。"""
+        self.conn.execute(
+            "UPDATE alerts SET cross_card_flags = ? WHERE id = ?",
+            (json.dumps(notes or [], ensure_ascii=False), int(alert_id)))
+        self.conn.commit()
 
     def counts(self, session_id: int) -> dict[str, int]:
         seg = self.conn.execute(
@@ -223,6 +270,108 @@ class Store:
             "SELECT count FROM line_quota WHERE month = ?", (month,)
         ).fetchone()
         return int(row[0]) if row else 0
+
+    # --- 委員會輪次／抑制／對帳（第一輪修法）-----------------------
+    def record_committee_turn(self, session_id: int, member: str, role: str,
+                              start: float, end: float,
+                              card_id: int | None = None,
+                              card_start: float | None = None,
+                              reason: str = "", evidence: str = "") -> int:
+        cur = self.conn.execute(
+            "INSERT INTO committee_turns (session_id, member, role,"
+            " start_sec, end_sec, card_id, card_start_sec, reason, evidence)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, member, role, start, end, card_id, card_start,
+             reason, evidence))
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def update_committee_turn(self, turn_id: int, *, end: float | None = None,
+                              card_id: int | None = None,
+                              card_start: float | None = None,
+                              reason: str | None = None,
+                              evidence: str | None = None) -> None:
+        fields, vals = [], []
+        for k, v in (("end_sec", end), ("card_id", card_id),
+                     ("card_start_sec", card_start), ("reason", reason),
+                     ("evidence", evidence)):
+            if v is not None:
+                fields.append(f"{k} = ?")
+                vals.append(v)
+        if not fields:
+            return
+        vals.append(turn_id)
+        self.conn.execute(
+            f"UPDATE committee_turns SET {', '.join(fields)} WHERE id = ?",
+            vals)
+        self.conn.commit()
+
+    def suppress_segment(self, session_id: int, start: float, member: str,
+                         role: str, keywords: list[str], reason: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO committee_suppressed (session_id, start_sec, member,"
+            " role, keywords, reason) VALUES (?, ?, ?, ?, ?, ?)",
+            (session_id, start, member, role,
+             json.dumps(keywords or [], ensure_ascii=False), reason))
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def reconcile_committee_turns(self, session_id: int) -> dict:
+        """會後輪次與卡片自動對帳：未綁卡的委員輪次以同委員時間窗補綁，
+        仍找不到就保留 reason（不產卡理由）。"""
+        turns = self.conn.execute(
+            "SELECT id, member, role, start_sec, end_sec, card_id, reason"
+            " FROM committee_turns WHERE session_id = ? ORDER BY start_sec",
+            (session_id,)).fetchall()
+        alerts = self.conn.execute(
+            "SELECT id, member, start_sec FROM alerts WHERE session_id = ?"
+            " ORDER BY start_sec", (session_id,)).fetchall()
+        used = {a[0] for a in alerts if a[0] in
+                {t[5] for t in turns if t[5]}}
+        bound = 0
+        for tid, member, role, start, end, card_id, reason in turns:
+            if card_id:
+                continue
+            if role != "member":
+                continue
+            cand = None
+            for aid, amember, astart in alerts:
+                if aid in used:
+                    continue
+                if amember != member:
+                    continue
+                if start - 30 <= astart <= max(end, start) + 180:
+                    cand = (aid, astart)
+                    break
+            if cand:
+                self.update_committee_turn(
+                    tid, card_id=cand[0], card_start=cand[1],
+                    reason=(reason or "reconciled"))
+                used.add(cand[0])
+                bound += 1
+        total = len(turns)
+        cards = sum(1 for t in self.conn.execute(
+            "SELECT card_id FROM committee_turns WHERE session_id = ?",
+            (session_id,)).fetchall() if t[0])
+        return {"turns": total, "cards": cards, "unmatched": total - cards,
+                "reconciled": bound}
+
+    def committee_report(self, session_id: int) -> dict:
+        turns = self.conn.execute(
+            "SELECT id, member, role, start_sec, end_sec, card_id,"
+            " card_start_sec, reason, evidence FROM committee_turns"
+            " WHERE session_id = ? ORDER BY start_sec",
+            (session_id,)).fetchall()
+        suppressed = self.conn.execute(
+            "SELECT start_sec, member, role, keywords, reason"
+            " FROM committee_suppressed WHERE session_id = ?"
+            " ORDER BY start_sec", (session_id,)).fetchall()
+        return {"turns": [dict(zip(
+            ("id", "member", "role", "start_sec", "end_sec", "card_id",
+             "card_start_sec", "reason", "evidence"), r)) for r in turns],
+            "suppressed": [dict(zip(
+                ("start_sec", "member", "role", "keywords", "reason"), r))
+                for r in suppressed]}
 
     def close(self) -> None:
         self.conn.close()

@@ -177,6 +177,48 @@ def punctuate(text, timeout=120):
 _PUNCT_CHARS = set("，。、；：？！,.;:!?…")
 
 
+_TERMINAL_PUNCT = ("。", "！", "？", "!", "?", "…", "】", "」", "）")
+_INNER_PUNCT = "，。、；：？！,.;:!?…"
+
+
+def ensure_sentence_end(text):
+    """最小保證：非空文字若沒有句尾標點就補「。」（不改任何字）。"""
+    s = (text or "").strip()
+    if not s:
+        return s
+    if s.endswith(_TERMINAL_PUNCT):
+        return s
+    return s + "。"
+
+
+def needs_llm_punctuation(text):
+    """需要交給 LLM 補「內部」標點嗎？已含標點或太短就不呼叫，省延遲。"""
+    s = (text or "").strip()
+    if not s:
+        return False
+    if any(ch in s[1:-1] for ch in _INNER_PUNCT):
+        return False
+    body = s.rstrip("。！？!?…")
+    return len(body) >= 12 and not any(ch in body for ch in _INNER_PUNCT)
+
+
+def ensure_punctuation(text, timeout=30):
+    """卡片顯示層標點保證（2026-12-16 使用者要求）：所有文字都走這裡。
+
+    - 已有內部標點：只補句尾。
+    - 長句完全無標點：呼叫 LLM 只加標點（字元護欄在 punctuate 內），
+      失敗也至少補句尾，不改字／數字／人名。
+    """
+    src = (text or "").strip()
+    if not src:
+        return ""
+    if needs_llm_punctuation(src):
+        out = punctuate(src, timeout=timeout)
+        if out:
+            src = out.strip()
+    return ensure_sentence_end(src)
+
+
 def _transfer_punct(src, out):
     """用 out 的標點位置 + src 的字元重建（LLM 改字時仍可取用其斷句）。
 

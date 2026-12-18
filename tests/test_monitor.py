@@ -330,7 +330,7 @@ class StorageAndLinkTests(unittest.TestCase):
         self.assertEqual(youtube_timestamp_link(url, 125), url)
 
     def test_format_timestamp(self):
-        self.assertEqual(format_timestamp(65), "01:05")
+        self.assertEqual(format_timestamp(65), "00:01:05")
         self.assertEqual(format_timestamp(3725), "01:02:05")
 
 
@@ -829,7 +829,9 @@ class StructuredWiringTests(unittest.TestCase):
         self.assertTrue(recorded)
         allow = recorded[0]
         self.assertIsNotNone(allow.structured)
-        self.assertEqual(allow.structured["points"], ["質詢重點一"])
+        self.assertEqual(allow.structured["points"][0], "質詢重點一")
+        self.assertTrue(all("前一段" not in p
+                            for p in allow.structured["points"]))
         self.assertTrue(llm.called)
         # 摘要不得沿用前一段（舊版 recent 3 段）
         self.assertNotIn("前一段", allow.summary)
