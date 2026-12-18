@@ -883,6 +883,17 @@ def run_pipeline(
                 evidence = {"voice": voice_member, "role": "chair"}
             elif text and role == "official":
                 evidence = {"voice": voice_member, "role": "official"}
+        # 同一委員質詢回合中，ASR/唱名暫失身分（role=unknown）：
+        # 若距本回合最後一段不遠且非程序句，沿用進行中委員，避免誤記未辨識。
+        if (role == "unknown" and active_turn is not None and text
+                and (segment.start - active_turn.get("last_sec", segment.start))
+                <= 90.0 and not _looks_procedural(text)):
+            fields["member"] = (active_turn.get("member")
+                                or fields.get("member"))
+            role = "member"
+            evidence = dict(evidence or {})
+            evidence["role"] = "member"
+            evidence["note"] = "回合續行沿用進行中委員"
         fields["identity_evidence"] = evidence
         if not fields.get("screen_note"):
             fields["screen_note"] = ""
@@ -987,7 +998,8 @@ def run_pipeline(
                 flush_turn()
                 turn_pending = []
             if (active_turn is not None and role == "unknown" and text
-                    and not _looks_procedural(text)):
+                    and (segment.start - active_turn.get("last_sec", segment.start))
+                    <= 90.0 and not _looks_procedural(text)):
                 # 同一委員質詢回合中 ASR 暫失身分：文字與命中續歸本回合
                 active_turn["last_sec"] = segment.end
                 if display:

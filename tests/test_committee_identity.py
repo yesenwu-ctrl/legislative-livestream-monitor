@@ -200,6 +200,41 @@ class OneCardPipelineTests(unittest.TestCase):
                         "主席程序段命中關鍵詞仍不得產卡")
         self.assertNotIn("主席", [a.member for a in captured])
 
+    def test_unknown_segment_inside_active_turn_inherits_member(self):
+        # 委員回合中途 ASR 失身分（role=unknown）且非程序句→沿用回合委員，
+        # segment 不再記成「委員（未辨識）」。
+        r = _roster()
+        segments = [
+            (0, 4, "現在請邱若華委員發言"),
+            (10, 14, "謝謝主席，我要請問數位產業署電商退訂困難請說明"),
+            (15, 19, "什麼時候可以完成"),
+            (30, 34, "另外電子商務定型化契約請兩週內提出書面報告"),
+            (40, 44, "謝謝邱若華委員"),
+        ]
+        rows = [{"start_sec": s, "end_sec": e, "text": t}
+                for s, e, t in segments]
+        class Cap:
+            def notify(self, alert, alert_id=None):
+                pass
+            def notify_followup(self, follow):
+                pass
+        d = tempfile.mkdtemp()
+        store = Store(Path(d) / "t.db")
+        sid = store.start_session("dev")
+        run_pipeline(
+            iter([]), keywords=KW, store=store, session_id=sid,
+            notifier=Cap(), roster=r, official="林宜敬 部長",
+            structured=False, replay_segments=rows, followup_seconds=0)
+        unid = store.conn.execute(
+            "SELECT COUNT(*) FROM segments WHERE member IS NULL OR member=''"
+            " OR member IN ('委員（未辨識）','未辨識')").fetchone()[0]
+        members = {row[0] for row in store.conn.execute(
+            "SELECT DISTINCT member FROM segments WHERE text LIKE '%什麼時候%'"
+        ).fetchall()}
+        store.close()
+        self.assertEqual(unid, 0)
+        self.assertEqual(members, {"邱若華"})
+
     def test_ivod_priority_overrides_voice_in_pipeline(self):
         ivod = SimpleNamespace(poll_interval=60, poll=lambda t: None,
                                speaking_at=lambda t: "許智傑",

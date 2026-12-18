@@ -222,9 +222,85 @@ def _tw(text):
     return _CONVERTER.convert(text) if _CONVERTER else text
 
 
+_ZH_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3,
+              "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_ZH_UNITS = {"十": 10, "百": 100, "千": 1000}
+_ZH_BIG = {"萬": 10000, "萬": 10000, "億": 100000000}
+
+
+def _zh_num_value(tok: str):
+    """把中文數字（一千三百二十九／四百八十萬）轉整數；無法解析回 None。"""
+    tok = str(tok or "").strip()
+    if not tok or any(c not in _ZH_DIGITS and c not in _ZH_UNITS
+                      and c not in "萬億" for c in tok):
+        return None
+    # 兩位數並列（例「五六」）是概數，不轉，避免改變原意
+    if len(tok) >= 2 and all(c in _ZH_DIGITS for c in tok):
+        return None
+    total, section, number = 0, 0, 0
+    for c in tok:
+        if c in _ZH_DIGITS:
+            number = _ZH_DIGITS[c]
+        elif c in _ZH_UNITS:
+            section += (number or 1) * _ZH_UNITS[c]
+            number = 0
+        elif c == "萬":
+            section += number
+            total += (section or 1) * 10000
+            section, number = 0, 0
+        elif c == "億":
+            section += number
+            total += (section or 1) * 100000000
+            section, number = 0, 0
+    return total + section + number
+
+
+def normalize_zh_numerals(text):
+    """LLM 摘錄若把原文阿拉伯數字改寫成國字，還原成阿拉伯數字以便事實核對。
+
+    只轉有單位／日期／月份／百分比等可判定的中文數字，概數（五六家）不轉。
+    """
+    s = str(text or "")
+    if not s:
+        return s
+
+    def repl(m):
+        tok = m.group("num")
+        val = _zh_num_value(tok)
+        return str(val) + (m.group("unit") or "") if val is not None else m.group(0)
+
+    # 日期：十一月四日 → 11月4日（月日用阿拉伯數字）
+    def date_repl(m):
+        mv = _zh_num_value(m.group("m"))
+        dv = _zh_num_value(m.group("d"))
+        if mv is None or dv is None:
+            return m.group(0)
+        return f"{mv}月{dv}{m.group('suf') or ''}"
+
+    s = re.sub(r"(?P<m>[一二三四五六七八九十]{1,3})月"
+               r"(?P<d>[一二三四五六七八九十]{1,4})(?P<suf>[日號]?)",
+               date_repl, s)
+    # 數字＋單位（含英文百分比與中文量詞）
+    s = re.sub(r"(?P<num>[零〇一二兩三四五六七八九十百千]+)"
+               r"(?P<unit>萬|億|%|％|元|個|家|人|次|筆|件|間|項|年|天|成)",
+               repl, s)
+    # 專有名詞前的中文數字（例：九一 APP → 91 APP）
+    def app_repl(m):
+        num = m.group("num")
+        val = _zh_num_value(num)
+        if val is None and num and all(c in _ZH_DIGITS for c in num):
+            val = int("".join(str(_ZH_DIGITS[c]) for c in num))
+        return (str(val) + m.group("gap") + m.group("word")) \
+            if val is not None else m.group(0)
+    s = re.sub(r"(?P<num>[零〇一二兩三四五六七八九十百千萬億]+)"
+               r"(?P<gap>\s*)(?P<word>APP|app|電子商務)", app_repl, s)
+    return s
+
+
 def _clean_structure(out):
     """簡→繁、去空殼 responder（模型會回{"role":"主要或輔助","name":""}）。"""
-    points = [_tw(str(p)).strip() for p in (out.get("points") or [])]
+    points = [normalize_zh_numerals(_tw(str(p)).strip())
+              for p in (out.get("points") or [])]
     points = [p for p in points if p]
     responders = []
     for r in out.get("responders") or []:
@@ -235,7 +311,7 @@ def _clean_structure(out):
             "name": _tw(str(r.get("name") or "")).strip(),
             "title": _tw(str(r.get("title") or "")).strip(),
             "note": _tw(str(r.get("note") or "")).strip(),
-            "points": [p for p in (_tw(str(x)).strip()
+            "points": [p for p in (normalize_zh_numerals(_tw(str(x)).strip())
                                    for x in (r.get("points") or [])) if p],
         }
         if not (item["name"] or item["title"] or item["points"]):
@@ -243,7 +319,7 @@ def _clean_structure(out):
         if item["role"] not in ("主要", "輔助"):
             item["role"] = "主要"
         responders.append(item)
-    summary = _tw(str(out.get("summary") or "")).strip()
+    summary = normalize_zh_numerals(_tw(str(out.get("summary") or "")).strip())
     return {"summary": summary, "points": points, "responders": responders}
 
 
