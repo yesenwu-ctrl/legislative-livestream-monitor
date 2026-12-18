@@ -72,6 +72,11 @@ class WallClockTest(unittest.TestCase):
                          9 * 3600 + 46 * 60 + 55)
         self.assertEqual(parse_wall_clock("09:32:23"),
                          9 * 3600 + 32 * 60 + 23)
+        # OCR 常把冒號認成分號/全形冒號
+        self.assertEqual(parse_wall_clock("12-09-115 09;07:45"),
+                         9 * 3600 + 7 * 60 + 45)
+        self.assertEqual(parse_wall_clock("12-09-115 09：07：45"),
+                         9 * 3600 + 7 * 60 + 45)
         self.assertIsNone(parse_wall_clock("交通委員會"))
         self.assertIsNone(parse_wall_clock("25:99:99"))
 
@@ -187,6 +192,44 @@ class AdvanceSamplingTest(unittest.TestCase):
         self.assertEqual(tr.aligner.offset, -20.0)
         self.assertEqual(tr.aligner.to_yt(0.0), 20.0)
         self.assertFalse(tr.aligner.degraded(1.0))
+
+    def test_frame0_ocr_is_not_rerun_every_chunk_when_wall_missing(self):
+        # 牆鐘漏讀時不得每個 chunk 重抽 t=0（原 Bug 導致整場卡死）
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=None)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn,
+                              audio_wall_start=36000.0)
+        for i in range(1, 121):
+            tr.advance_to(float(i))
+        self.assertLessEqual(calls.count(0.0), 2,
+                             "t=0 校準最多嘗試 2 次，不可每 chunk 重跑")
+        self.assertGreaterEqual(len(calls), 30)
+
+    def test_single_bad_wall_reading_does_not_lock_offset(self):
+        # 單格 OCR 誤讀（例 05:57）不得讓 offset 鎖到影片外
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            if t == 0.0:
+                return StripSignal(t=t, left="", right="", wall=21466.0)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=36000.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn,
+                              audio_wall_start=36000.0)
+        for i in range(1, 10):
+            tr.advance_to(float(i))
+        self.assertTrue(tr.aligner.calibrated)
+        self.assertEqual(tr.aligner.offset, 0.0)
+        self.assertEqual(tr.aligner.to_yt(100.0), 100.0)
 
     def test_cli_align_flags(self):
         from monitor.cli import build_parser, validate_args

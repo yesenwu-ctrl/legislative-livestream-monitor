@@ -283,23 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     replay_rows = None
     ivod_client = None
     if getattr(args, "ivod_page", None):
-        try:
-            import urllib.request as _urlreq
-            from .ivod_speech import (IvodSpeechClient,
-                                      parse_set_status_parm)
-            html = _urlreq.urlopen(args.ivod_page, timeout=20).read().decode(
-                "utf-8", "replace")
-            params = parse_set_status_parm(html)
-            if params:
-                ivod_client = IvodSpeechClient(
-                    params=params, poll_interval=args.ivod_poll_seconds)
-                print("IVOD 發言名單：已啟用（最高身分仲裁優先）")
-            else:
-                print("[IVOD發言名單] 頁面解析不到 setStatusParm，"
-                      "降級姓名條／唱名", file=sys.stderr)
-        except Exception as exc:
-            print(f"[IVOD發言名單] 初始化失敗，降級姓名條／唱名：{exc!r}",
-                  file=sys.stderr)
+        from .ivod_speech import make_ivod_client_from_page
+        ivod_client = make_ivod_client_from_page(
+            args.ivod_page, poll_interval=args.ivod_poll_seconds)
+        if ivod_client is not None:
+            print("IVOD 發言名單：已啟用（最高身分仲裁優先）")
     try:
         if is_replay:
             import sqlite3 as _sqlite3
