@@ -1,0 +1,44 @@
+case,card,stage,item,action,reason,detail
+headline,洪孟楷,出卡守門,委員要求部長明確承諾利用資安法授權主管機關強制要求公家機關啟運前必須經過第三方專業確認確保無漏洞。,攔下刪除,無標點長串,質詢重點
+headline,王安祥,出卡守門,委員請教我國是否有掌握日本政府開放公務人員使用 AI Agent 的最新進度及具體規劃時程。,攔下刪除,無標點長串,質詢重點
+91app,萬美玲,出卡守門,91APP 電子商務平臺於 10 月 16 日公告遭駭客自動化工具攻擊影響約 480 萬消費者個資。,攔下刪除,無標點長串,質詢重點
+regression-004,004-洪孟楷點5,出卡守門驗證,個資外露的問題那包括說這個駭客入侵甚至有講到說有8800筆的個資有可能1次外露這媒體上的1個報導那我想請教一下最近1個公部。,攔下刪除,無標點長串,fragment_reasons 回傳阻擋原因
+regression-004,004-許智傑點5,出卡守門驗證,大部分的人都很聰明都不會被騙但是我只要100個騙到1個我就賺到了是。,攔下刪除,口語碎句,fragment_reasons 回傳阻擋原因
+regression-004,004-賴士葆點3,出卡守門驗證,9月App的事情你看喔。,攔下刪除,口語碎句,fragment_reasons 回傳阻擋原因
+regression-004,004-賴士葆點4,出卡守門驗證,據各自法的規定可以團體訴訟每1個人500塊然後最高是2億元。,攔下刪除,口語碎句,fragment_reasons 回傳阻擋原因
+regression-004,004-黃健豪點3,出卡守門驗證,好那易遊網比如易遊網有70萬人等等的。,攔下刪除,口語碎句、口語開頭短句,fragment_reasons 回傳阻擋原因
+regression-004,004-李昆澤點5,出卡守門驗證,那今年5月的追加預算我也要求。,攔下刪除,口語開頭短句、語意未完（動詞收尾）,fragment_reasons 回傳阻擋原因
+regression-004,004-91APP點5,出卡守門驗證,我們經過瞭解以後因為這個資安水在10月19號邀請了資安院外部治安法律專家等等去進行行政調查那現在調查的結果我們這樣的影響性有沒有再繼續擴大目前就我們瞭解應該這個。,攔下刪除,無標點長串、語意未完,fragment_reasons 回傳阻擋原因
+regression-004,截斷句測試,出卡守門驗證,是。,攔下刪除,過短、截斷收尾,fragment_reasons 回傳阻擋原因
+regression-004,004-林俊憲,語意去重前後,5→4 點,保留資訊量最高,去重1點,主要 林宜敬 before=5 after=4 dropped=1
+regression-004,004-林俊憲,語意去重驗證,面對未來量子電腦威脅，我們正與美國國家標準局合作發展後量子密碼技術進行國際聯合準備。,去重刪除,similarity=0.568；保留=部長說明政府正與美國 NIST 等國際夥伴共同研擬並發展抗量子的後量子密碼演演算法以作超前部署。,主要 林宜敬 5->4
+regression-004,004-許智傑,語意去重前後,5→3 點,保留資訊量最高,去重2點,主要 林宜敬 before=5 after=3 dropped=2
+regression-004,004-許智傑,語意去重驗證,部長說明若發現駭客入侵及個資洩露，須在 72 小時內通知主管機關並通報所有受影響客戶。,去重刪除,similarity=0.586；保留=部長強調企業必須在 72 小時內掃描堵住漏洞，中長期則要求執行個資最小化原則以減少外洩風險。,主要 林宜敬 5->3
+regression-004,004-許智傑,語意去重驗證,部長強調企業需於警訊發布後 72 小時內通報主管機關並通知客戶，同時補足漏洞並最小化資料收集。,去重刪除,similarity=0.779；保留=部長強調企業必須在 72 小時內掃描堵住漏洞，中長期則要求執行個資最小化原則以減少外洩風險。,主要 林宜敬 5->3
+regression-004,004-黃健豪,語意去重前後,4→3 點,保留資訊量最高,去重1點,主要 林宜敬 before=4 after=3 dropped=1
+regression-004,004-黃健豪,語意去重驗證,部長林宜敬說明處罰需區分蓄意人為洩密與疏失型漏洞未及時補救的不同情節輕重進行判斷。,去重刪除,similarity=0.564；保留=部長說明處罰金額與後續民賠求償是2個不同面向，需綜合評估蓄意行為與疏失未補漏洞的責任程度。,主要 林宜敬 4->3
+outbox-final,萬美玲,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,萬美玲,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,洪孟楷,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,洪孟楷,定稿去重,主要:林宜敬 3→3 點,通過,重複0點,no duplicate >=0.50
+outbox-final,洪孟楷,定稿去重,輔助:蔡福隆 2→2 點,通過,重複0點,no duplicate >=0.50
+outbox-final,林俊憲,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,林俊憲,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,許智傑,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,許智傑,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,邱若華,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,邱若華,定稿去重,主要:林俊秀 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,賴士葆,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,賴士葆,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,賴士葆,定稿去重,輔助:蔡福隆 2→2 點,通過,重複0點,no duplicate >=0.50
+outbox-final,黃健豪,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,黃健豪,定稿去重,主要:林宜敬 3→3 點,通過,重複0點,no duplicate >=0.50
+outbox-final,李昆澤,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,李昆澤,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,李昆澤,定稿去重,輔助:林俊秀 3→3 點,通過,重複0點,no duplicate >=0.50
+outbox-final,王安祥,定稿守門,質詢重點3點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,王安祥,定稿去重,主要:林宜敬 4→4 點,通過,重複0點,no duplicate >=0.50
+outbox-final,王安祥,定稿去重,輔助:王誠明 1→1 點,通過,重複0點,no duplicate >=0.50
+outbox-final,萬美玲,定稿守門,質詢重點4點,通過,攔截0點,fragment_reasons 全數通過
+outbox-final,萬美玲,定稿去重,主要:林宜敬 2→2 點,通過,重複0點,no duplicate >=0.50
+outbox-final,萬美玲,定稿去重,輔助:黃雅萍 2→2 點,通過,重複0點,no duplicate >=0.50
