@@ -1,0 +1,20 @@
+{
+  "task": "005-readable-attribution-v2",
+  "status": "失敗",
+  "reason": "max-turns 超限（51 > 50）",
+  "start": "2026-12-18T22:02:47.524+08:00",
+  "end": "2026-12-18T22:39:16.774+08:00",
+  "returncode": 143,
+  "turns": 51,
+  "cost": 0.083968,
+  "events": 3672,
+  "duration_sec": 1117.283,
+  "limits": {
+    "max_turns": 50,
+    "max_cost": 2.0,
+    "timeout": 1800
+  },
+  "json_log": "/Users/wusen/agent-bridge/logs/005-readable-attribution-v2-20261218T220247524/pi-events-attempt2.jsonl",
+  "stderr_log": "/Users/wusen/agent-bridge/logs/005-readable-attribution-v2-20261218T220247524/pi-stderr-attempt2.log",
+  "attempt": 2
+}
