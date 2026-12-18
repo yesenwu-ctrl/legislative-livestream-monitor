@@ -1,0 +1,20 @@
+{
+  "task": "003-bridge-limits",
+  "status": "失敗",
+  "reason": "",
+  "start": "2026-12-18T18:33:44.590+08:00",
+  "end": "2026-12-18T18:33:59.543+08:00",
+  "returncode": 0,
+  "turns": 4,
+  "cost": 0.001109,
+  "events": 109,
+  "duration_sec": 12.799,
+  "limits": {
+    "max_turns": 50,
+    "max_cost": 2.0,
+    "timeout": 1800
+  },
+  "json_log": "/Users/wusen/agent-bridge/logs/003-bridge-limits-20261218T183344590/pi-events-attempt1.jsonl",
+  "stderr_log": "/Users/wusen/agent-bridge/logs/003-bridge-limits-20261218T183344590/pi-stderr-attempt1.log",
+  "attempt": 1
+}
