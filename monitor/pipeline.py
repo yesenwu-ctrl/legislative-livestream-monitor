@@ -1096,6 +1096,22 @@ def run_pipeline(
             with timing.measure("segment_process", start_sec=segment.start):
                 handle(segment)
     flush_turn()
+    # 006：跨卡數字矛盾比對（同會議、同主題關鍵詞、同數字、方向詞相反）
+    try:
+        from .residual_checks import (cross_card_annotations,
+                                      detect_cross_card_contradictions)
+        card_rows = store.conn.execute(
+            "SELECT id, member, keywords, points, responders FROM alerts"
+            " WHERE session_id = ? ORDER BY start_sec", (session_id,)).fetchall()
+        cards = [{"id": r[0], "case": "headline", "member": r[1],
+                  "keywords": r[2], "points": r[3], "responders": r[4]}
+                 for r in card_rows]
+        findings = detect_cross_card_contradictions(cards)
+        for card_id, notes in cross_card_annotations(findings).items():
+            store.set_alert_cross_card_flags(int(card_id), notes)
+    except Exception as exc:
+        import sys as _sys
+        print(f"[警告] 跨卡矛盾比對失敗：{exc!r}", file=_sys.stderr)
     try:
         recon = store.reconcile_committee_turns(session_id)
         stats["turns"] = recon.get("turns", 0)

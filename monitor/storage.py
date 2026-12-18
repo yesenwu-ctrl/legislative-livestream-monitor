@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     points TEXT,
     responders TEXT,
     structured_source TEXT,
-    fallback_reason TEXT
+    fallback_reason TEXT,
+    cross_card_flags TEXT
 );
 CREATE TABLE IF NOT EXISTS committee_turns (
     id INTEGER PRIMARY KEY,
@@ -109,6 +110,7 @@ _MIGRATIONS = (
     ("alerts", "responders", "TEXT"),
     ("alerts", "structured_source", "TEXT"),
     ("alerts", "fallback_reason", "TEXT"),
+    ("alerts", "cross_card_flags", "TEXT"),
 )
 
 
@@ -195,6 +197,14 @@ class Store:
         )
         self.conn.commit()
         return int(cur.lastrowid)
+
+    def set_alert_cross_card_flags(self, alert_id: int,
+                                    notes: list[str] | None = None) -> None:
+        """記錄跨卡矛盾待核對標記（供出卡／事實核對稽核）。"""
+        self.conn.execute(
+            "UPDATE alerts SET cross_card_flags = ? WHERE id = ?",
+            (json.dumps(notes or [], ensure_ascii=False), int(alert_id)))
+        self.conn.commit()
 
     def counts(self, session_id: int) -> dict[str, int]:
         seg = self.conn.execute(

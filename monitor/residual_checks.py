@@ -1,0 +1,368 @@
+"""006 殘留修復：跨卡數字矛盾偵測與歸屬證據格式化。
+
+兩項功能都不改變原始逐字稿／卡片本文，只新增可稽核標記：
+1. detect_cross_card_contradictions：
+   同一會議、卡片主題關鍵詞有交集、相同數字，但方向詞相反
+   （最低/最高、至少/至多、增加/減少…）→ 兩卡都列「跨卡矛盾待核對」，
+   附對方卡號、原文句與方向詞。
+2. 歸屬證據 basis：
+   必須引用實際證據（姓名條命中時間、IVOD 發言名單、主席唱名原句），
+   禁止「官員名冊職稱＋原文語意比對」這類罐頭模板。
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections import defaultdict
+
+# 方向相反詞組：同一組、不同極性才算矛盾。
+DIRECTION_GROUPS = (
+    ("最低", -1), ("最高", +1),
+    ("至少", -1), ("至多", +1),
+    ("下限", -1), ("上限", +1),
+    ("最小", -1), ("最大", +1),
+    ("最早", -1), ("最晚", +1),
+    ("未滿", -1), ("超過", +1),
+    ("以下", -1), ("以上", +1),
+    ("減少", -1), ("增加", +1),
+    ("降低", -1), ("提高", +1),
+    ("調低", -1), ("調高", +1),
+    ("延後", -1), ("提前", +1),
+    ("刪減", -1), ("增列", +1),
+)
+_DIRECTION = {}
+for _i, (_word, _pol) in enumerate(DIRECTION_GROUPS):
+    # 每兩個詞一組
+    _DIRECTION[_word] = (_i // 2, _pol)
+
+_NUM_RE = re.compile(r"(?<![\d.,])(\d[\d,]*(?:\.\d+)?)(?![\d])")
+_CLAUSE_SPLIT = re.compile(r"[，,。；;！？!?\n、]")
+_SENT_SPLIT = re.compile(r"(?<=[。！？!?\n])")
+
+
+def _norm_number(raw: str) -> str:
+    return raw.replace(",", "").strip()
+
+
+def _norm_keyword(k: str) -> str:
+    return re.sub(r"\s+", "", str(k or "")).strip().lower()
+
+
+def _keywords_of(card: dict) -> set[str]:
+    kws = card.get("keywords") or []
+    if isinstance(kws, str):
+        try:
+            kws = json.loads(kws)
+        except Exception:
+            kws = [kws]
+    return {_norm_keyword(k) for k in kws if _norm_keyword(k)}
+
+
+def _iter_card_texts(card: dict):
+    """逐筆產出 (part, text)；part 例如 '質詢重點1' 或 '回應主要:林宜敬1'。"""
+    for i, p in enumerate(card.get("points") or [], 1):
+        if str(p).strip():
+            yield f"質詢重點{i}", str(p)
+    resp = card.get("responders") or []
+    if isinstance(resp, str):
+        try:
+            resp = json.loads(resp)
+        except Exception:
+            resp = []
+    for r in resp:
+        role = r.get("role", "")
+        name = r.get("name", "")
+        for i, p in enumerate(r.get("points") or [], 1):
+            if str(p).strip():
+                yield f"回應{role}:{name}{i}", str(p)
+
+
+def _sentence_around(text: str, pos: int) -> str:
+    start = 0
+    for m in re.finditer(r"[。！？!?\n]", text):
+        if m.start() < pos:
+            start = m.end()
+        else:
+            end = m.end()
+            return text[start:end].strip()
+    return text[start:].strip()
+
+
+def extract_direction_number_claims(text: str) -> list[dict]:
+    """抽出「方向詞＋數字」宣稱；回傳 number/direction/group/polarity/quote。"""
+    claims: list[dict] = []
+    text = str(text or "")
+    for clause_m in re.finditer(r"[^，,。；;！？!?\n、]+", text):
+        clause = clause_m.group(0)
+        nums = list(_NUM_RE.finditer(clause))
+        if not nums:
+            continue
+        for m in nums:
+            number = _norm_number(m.group(1))
+            # 在子句內找方向詞，取距離數字最近者
+            best = None
+            for dm in re.finditer(
+                    "|".join(re.escape(w) for w, _ in
+                             sorted(_DIRECTION.items(),
+                                    key=lambda kv: -len(kv[0]))), clause):
+                word = dm.group(0)
+                dist = min(abs(dm.start() - m.end()),
+                           abs(m.start() - dm.end()))
+                # 方向詞和數字需在合理距離內，避免跨子句誤配
+                if dist <= 12 and (best is None or dist < best[0]):
+                    grp, pol = _DIRECTION[word]
+                    best = (dist, word, grp, pol)
+            if best is None:
+                continue
+            _dist, word, grp, pol = best
+            abs_pos = clause_m.start() + m.start()
+            claims.append({
+                "number": number,
+                "direction": word,
+                "direction_group": grp,
+                "polarity": pol,
+                "quote": _sentence_around(text, abs_pos) or clause.strip(),
+            })
+    return claims
+
+
+def _as_cards(cards):
+    out = []
+    for idx, c in enumerate(cards or []):
+        if not isinstance(c, dict):
+            continue
+        cid = c.get("id", c.get("card_id", idx + 1))
+        out.append({
+            "id": cid,
+            "case": c.get("case", "headline"),
+            "member": c.get("member", ""),
+            "keywords": _keywords_of(c),
+            "raw": c,
+        })
+    return out
+
+
+def detect_cross_card_contradictions(cards) -> list[dict]:
+    """跨卡比對：同會議、同主題關鍵詞、同數字、方向詞相反。
+
+    cards: [{id, case, member, keywords, points, responders}, ...]
+    return: findings list，每筆包含雙方卡號、委員、原文句、方向詞與共同關鍵詞。
+    """
+    card_infos = _as_cards(cards)
+    claims = []
+    for ci in card_infos:
+        for part, text in _iter_card_texts(ci["raw"]):
+            for cl in extract_direction_number_claims(text):
+                claims.append({**cl, "card_id": ci["id"],
+                               "case": ci["case"],
+                               "member": ci["member"],
+                               "keywords": ci["keywords"],
+                               "part": part})
+
+    findings = []
+    seen = set()
+    for i, a in enumerate(claims):
+        for b in claims[i + 1:]:
+            if a["card_id"] == b["card_id"]:
+                continue
+            if a["case"] != b["case"]:
+                continue
+            shared = a["keywords"] & b["keywords"]
+            if not shared:
+                continue
+            if a["number"] != b["number"]:
+                continue
+            if a["direction_group"] != b["direction_group"]:
+                continue
+            if a["polarity"] == b["polarity"]:
+                continue
+            # 正規化避免同句重複配對
+            ca, cb = a["card_id"], b["card_id"]
+            key = tuple(sorted([str(ca), str(cb)])) + (
+                a["number"], a["direction"], b["direction"],
+                a["quote"], b["quote"])
+            if key in seen:
+                continue
+            seen.add(key)
+            findings.append({
+                "case": a["case"],
+                "number": a["number"],
+                "shared_keywords": sorted(shared),
+                "card_a_id": ca,
+                "card_a_member": a["member"],
+                "card_a_part": a["part"],
+                "card_a_direction": a["direction"],
+                "card_a_quote": a["quote"],
+                "card_b_id": cb,
+                "card_b_member": b["member"],
+                "card_b_part": b["part"],
+                "card_b_direction": b["direction"],
+                "card_b_quote": b["quote"],
+                "status": "跨卡矛盾待核對",
+            })
+    return findings
+
+
+def cross_card_annotations(findings) -> dict:
+    """把 findings 轉成每張卡要附的標記文字（列出對方卡號與原文句）。"""
+    notes = defaultdict(list)
+    for f in findings or []:
+        a = (f["card_a_id"], f["card_a_member"], f["card_a_direction"],
+             f["card_a_quote"])
+        b = (f["card_b_id"], f["card_b_member"], f["card_b_direction"],
+             f["card_b_quote"])
+        notes[f["card_a_id"]].append(
+            f"跨卡矛盾待核對：與 #{b[0]} {b[1]}「{b[3]}」方向相反"
+            f"（同數字 {f['number']}：{a[2]} vs {b[2]}；共同關鍵詞 "
+            f"{'、'.join(f['shared_keywords'])}）")
+        notes[f["card_b_id"]].append(
+            f"跨卡矛盾待核對：與 #{a[0]} {a[1]}「{a[3]}」方向相反"
+            f"（同數字 {f['number']}：{b[2]} vs {a[2]}；共同關鍵詞 "
+            f"{'、'.join(f['shared_keywords'])}）")
+    # 去重
+    return {k: list(dict.fromkeys(v)) for k, v in notes.items()}
+
+
+# ---- 歸屬證據 ---------------------------------------------------------
+
+_TEMPLATE_BASIS_MARKERS = (
+    "官員名冊職稱", "原文語意比對", "非循環引句", "官員名冊",
+)
+
+
+def format_attribution_basis(evidence: dict) -> str:
+    """把實際證據格式化成 attribution_basis，禁止固定模板句。
+
+    evidence dict:
+      type == 'chair_rollcall': segment_id, quote, start_sec, end_sec?, source_sec?
+      type == 'strip_hit': member, start_sec, end_sec, confirmed_sec?
+      type == 'ivod_list': member, time_sec, status?, quote?
+    """
+    evidence = evidence or {}
+    etype = evidence.get("type")
+    if etype == "chair_rollcall":
+        quote = str(evidence.get("quote") or "").strip()
+        if not quote or not evidence.get("segment_id"):
+            raise ValueError("主席唱名原句證據缺少 segment_id 或原文 quote")
+        start = float(evidence.get("start_sec"))
+        end = evidence.get("end_sec")
+        basis = (f"主席唱名原句：seg{evidence['segment_id']}「{quote}」"
+                 f"@{start:.3f}s")
+        if end is not None:
+            basis += f"–{float(end):.3f}s"
+    elif etype == "strip_hit":
+        member = str(evidence.get("member") or "").strip()
+        start = float(evidence.get("start_sec"))
+        end = float(evidence.get("end_sec"))
+        if not member:
+            raise ValueError("姓名條命中證據缺少委員名")
+        basis = (f"姓名條命中：{member} {start:.3f}s–{end:.3f}s")
+        if evidence.get("confirmed_sec") is not None:
+            basis += (f"（連續 {float(evidence['confirmed_sec']):.0f} 秒"
+                      f"一致）")
+    elif etype == "ivod_list":
+        member = str(evidence.get("member") or "").strip()
+        t = float(evidence.get("time_sec"))
+        if not member:
+            raise ValueError("IVOD 名單證據缺少委員名")
+        basis = f"IVOD發言名單：{member} 發言中 @{t:.3f}s"
+        if evidence.get("quote"):
+            basis += f"「{str(evidence['quote']).strip()}」"
+    else:
+        raise ValueError(f"不支援的歸屬證據類型：{etype!r}")
+    if any(mark in basis for mark in _TEMPLATE_BASIS_MARKERS):
+        raise ValueError("attribution_basis 不得使用固定模板句")
+    src_sec = evidence.get("source_sec")
+    src_seg = evidence.get("source_segment_id")
+    if src_seg is not None and src_sec is not None:
+        basis += f"；對應回應段 seg{src_seg}@{float(src_sec):.3f}s"
+    return basis
+
+
+_ROLE_SUFFIXES = ("副署長", "副司長", "副局長", "主任秘書", "署長", "部長",
+                  "司長", "局長", "主委", "主任委員", "處長", "秘書長")
+
+
+def _short_role(title: str) -> str:
+    t = str(title or "").strip()
+    for r in _ROLE_SUFFIXES:
+        if t.endswith(r) or r in t:
+            return r
+    return t
+
+
+def find_chair_rollcall(segments, responder_name: str, responder_title: str,
+                        target_sec: float = 0.0, chair_name: str = ""):
+    """從 segments 找出實際含受質詢人稱謂的唱名原句。
+
+    segments: iterable of (id, start_sec, end_sec, member, text)
+    回傳 evidence dict 或 None；優先短段、距離回合起點近、含明確「請」字，
+    若提供 chair_name 則主席段優先。quote 取自實際逐字稿片段。
+    """
+    name = str(responder_name or "").strip()
+    title = str(responder_title or "").strip()
+    role = _short_role(title)
+    surname = name[:1] if name else ""
+    aliases = [a for a in (
+        name,
+        f"{surname}{role}" if surname and role else "",
+        f"{surname}{role[-2:]}" if surname and len(role) >= 2 else "",
+        role,
+    ) if a]
+    if title and title not in aliases:
+        aliases.append(title)
+    if not aliases:
+        return None
+    # 長字串優先比對
+    aliases = sorted(set(aliases), key=len, reverse=True)
+    alt = "|".join(re.escape(a) for a in aliases)
+    cue_re = re.compile(rf"(?:請|有請|邀請|麻煩請|是不是請|是不是我們請)"
+                        rf".{{0,18}}(?:{alt})")
+    cands = []
+    for sid, ss, se, sm, txt in segments or []:
+        txt = str(txt or "")
+        if not any(a in txt for a in aliases):
+            continue
+        m = cue_re.search(txt)
+        if not m:
+            # 允許被動稱呼，但需離「請」不遠
+            am = re.search(alt, txt)
+            if not am or not re.search(r"請", txt[max(0, am.start() - 12):
+                                                   am.end() + 8]):
+                continue
+            quote = txt[max(0, am.start() - 16):am.end() + 16].strip()
+        else:
+            # 取從「請」到稱謂後約 8 字，保留原句片段
+            start_m = max(0, m.start())
+            end_m = min(len(txt), m.end() + 8)
+            quote = txt[start_m:end_m]
+        quote = quote.strip(" ，,。；;")
+        dur = float(se) - float(ss)
+        dist = abs(float(ss) - float(target_sec)) if target_sec else 0.0
+        # 太遠的段落不當主要證據（除非沒有近的）
+        far_penalty = 0.0 if (not target_sec or dist <= 180.0) else 1000.0
+        chair_bonus = 0.0 if (chair_name and sm == chair_name) else 5.0
+        score = far_penalty + (0.0 if chair_bonus == 0.0 else 3.0) \
+            + dur + dist * 0.25
+        cands.append((score, dur, dist, {
+            "type": "chair_rollcall",
+            "segment_id": sid,
+            "quote": quote,
+            "start_sec": float(ss),
+            "end_sec": float(se),
+        }))
+    if not cands:
+        return None
+    cands.sort(key=lambda x: (x[0], x[1], x[2]))
+    return cands[0][3]
+
+
+def validate_attribution_basis(basis: str) -> bool:
+    """檢查 basis 是否引用實際證據且非罐頭模板。"""
+    b = str(basis or "")
+    if not b:
+        return False
+    if any(mark in b for mark in _TEMPLATE_BASIS_MARKERS):
+        return False
+    return any(mark in b for mark in
+               ("主席唱名原句：", "姓名條命中：", "IVOD發言名單："))
