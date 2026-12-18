@@ -3,7 +3,8 @@
 - 任務分支：`handoff-task/006-residual-fixes`；自 `5eefcac`（005 最終）fast-forward 續作。
 - 模型：Pi 用 opencode-go/glm-5.3 修 code；摘錄本機 Ollama `qwen3.5:9b-mlx`（沿用 005 的 Gemini 429→Ollama 降級路徑）。
 - 開發場僅用 2026-11-18 交通委員會降級路徑與 91APP 基準；未用盲測三場調參。
-- 修法程式碼 commit：`da9e257`（本報告與 outbox 收斂另見 git log）。
+- 修法程式碼 commit：`da9e257`（跨卡矛盾偵測＋歸屬證據模組）。
+- outbox 報告 commit：`87aa0a8`（本報告最終內容隨此 commit 提交；末行 commit 補列本行）。
 
 ## 修法一：跨卡數字矛盾偵測
 
