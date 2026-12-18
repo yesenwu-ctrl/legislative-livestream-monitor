@@ -1,0 +1,44 @@
+{
+  "task": "004-readable-attribution",
+  "status": "待評分",
+  "start": "2026-12-18T20:37:17.615+08:00",
+  "end": "2026-12-18T21:32:36.371+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 50,
+    "max_cost": 2.0,
+    "timeout": 1800
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 2,
+  "returncode": 0,
+  "turns": 46,
+  "cost_usd": 0.084474,
+  "duration_sec": 1514.164,
+  "main_sha_before": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "main_sha_after": "9a7659069e4407df65f8b8a4ff822f4b0fb0ec37",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/004-readable-attribution",
+  "task_branch": "handoff-task/004-readable-attribution",
+  "outbox_files": [
+    "004-readable-attribution/attribution-1118-91app.csv",
+    "004-readable-attribution/cards-1118-headline.md",
+    "004-readable-attribution/cards-1118-rule-fallback.md",
+    "004-readable-attribution/cards-91app.md",
+    "004-readable-attribution/fact-check.csv",
+    "004-readable-attribution/notify-delay-1118.csv",
+    "004-readable-attribution/notify-delay-91app.csv",
+    "004-readable-attribution/report.md",
+    "004-readable-attribution/signal-denominator-1118.csv",
+    "004-readable-attribution/suppressed-1118-degraded.csv",
+    "004-readable-attribution/timing-1118-rule-fallback.csv",
+    "004-readable-attribution/timing-91app.csv",
+    "004-readable-attribution/timing.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/004-readable-attribution-20261218T203717615-pi-events-attempt1.jsonl",
+    "handoff/logs/004-readable-attribution-20261218T203717615-pi-events-attempt2.jsonl",
+    "handoff/logs/004-readable-attribution-20261218T203717615-pi-stderr-attempt1.log",
+    "handoff/logs/004-readable-attribution-20261218T203717615-pi-stderr-attempt2.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
