@@ -1,0 +1,24 @@
+{
+  "returncode": 0,
+  "turns": 38,
+  "cost": 0.028215,
+  "events": 2719,
+  "reason": "boundary violation：origin/main 被改動 ceada7efc5→e2a306bf29",
+  "duration_sec": 793.125,
+  "limits": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "json_log": "/Users/wusen/agent-bridge/logs/019a-identity-code-20261219T220153906/pi-events-attempt1.jsonl",
+  "stderr_log": "/Users/wusen/agent-bridge/logs/019a-identity-code-20261219T220153906/pi-stderr-attempt1.log",
+  "cleaned_processes": [
+    "4273:/Applications/Ollama.app/Contents/Resources/ollama runner --model qwen3.5:9b-mlx --port 52924 --ctx-size 65536"
+  ],
+  "attempt": 1,
+  "task": "019a-identity-code",
+  "status": "失敗",
+  "start": "2026-12-19T22:01:53.906+08:00",
+  "end": "2026-12-19T22:15:09.026+08:00",
+  "archived_prompt": null
+}
