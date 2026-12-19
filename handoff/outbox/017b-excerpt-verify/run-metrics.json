@@ -1,0 +1,212 @@
+{
+  "task": "017b-excerpt-verify",
+  "status": "待評分",
+  "task_branch": "handoff-task/017b-excerpt-verify",
+  "code_base": "017a code commits cherry-picked: 219eb61→45a2462, 22ceaed→3910867, 81182e4→3f07165；本任務未修改任何 code",
+  "task_start_ms": 1797677891297,
+  "task_started_at": "2026-12-19T18:58:11.297+08:00",
+  "regression_1118": {
+    "run_start_ms": 1797678004887,
+    "run_started_at": "2026-12-19T19:00:04.887+08:00",
+    "run_end_ms": 1797678135829,
+    "run_ended_at": "2026-12-19T19:02:15.829+08:00",
+    "duration_ms": 130942,
+    "alerts": 9,
+    "card_counts": {
+      "萬美玲": 1,
+      "洪孟楷": 1,
+      "林俊憲": 1,
+      "許智傑": 1,
+      "邱若華": 1,
+      "賴士葆": 1,
+      "黃健豪": 1,
+      "李昆澤": 1,
+      "王安祥": 1
+    },
+    "points_dist": {
+      "3": 1,
+      "4": 5,
+      "5": 3
+    },
+    "sources": {
+      "本機": 9
+    },
+    "llm_log_stats": {
+      "gemini_429": 9,
+      "gemini_fail_lines": 9,
+      "ollama_timeout_lines": 0,
+      "ollama_timeout_retry": 0,
+      "ollama_timeout_final": 0,
+      "ollama_fail_lines": 0,
+      "timeout_count": 0
+    },
+    "primary_response_blank_cards": 0,
+    "primary_response_blank_members": [],
+    "auxiliary_response_blank_count": 3,
+    "auxiliary_response_blank_details": [
+      "#2 洪孟楷／蔡福隆",
+      "#6 賴士葆／林俊秀",
+      "#8 李昆澤／林俊秀"
+    ],
+    "one_card_per_member_rate": 1.0,
+    "multi_cards": {},
+    "fake_card_count": 0,
+    "fake_cards": [],
+    "missing_cards": [],
+    "unidentified": 32,
+    "unidentified_rate": 0.0492,
+    "turns": 15,
+    "member_turns": 13,
+    "carded_turns": 9,
+    "cross_card_flag_rows": 2,
+    "cross_card_flag_groups": 2,
+    "cross_card_flags": [
+      [
+        3,
+        "林俊憲",
+        "跨卡矛盾待核對（同主題不同數字）：與 #5 邱若華「跟委員報告，就是現在，我們本來一般7000多家，我們要登陸的制度現在剩下53家，我們是百分之百查核。」數字不一致（20家 vs 53家；共同關鍵詞 電子商務）"
+      ],
+      [
+        5,
+        "邱若華",
+        "跨卡矛盾待核對（同主題不同數字）：與 #3 林俊憲「委員提到日本約 20 家企業遭 AI 工具攻擊，包括衛生署網站被竊取不可公開資料之案例。」數字不一致（53家 vs 20家；共同關鍵詞 電子商務）"
+      ]
+    ],
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "settings": {
+      "structured": true,
+      "punctuate": false,
+      "llm_attempt": "Gemini 優先，全部 HTTP 429 → 本機 Ollama qwen3.5:9b-mlx",
+      "qwen4_used": false,
+      "blindtest_used": false
+    }
+  },
+  "app91": {
+    "run_start_ms": 1797678138570,
+    "run_started_at": "2026-12-19T19:02:18.570+08:00",
+    "run_end_ms": 1797678153933,
+    "run_ended_at": "2026-12-19T19:02:33.933+08:00",
+    "duration_ms": 15363,
+    "alerts": 1,
+    "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+    "source_category": "本機",
+    "points": 4,
+    "responders": 2,
+    "primary_response_blank_cards": 0,
+    "auxiliary_response_blank": 0,
+    "llm_log_stats": {
+      "gemini_429": 1,
+      "gemini_fail_lines": 1,
+      "ollama_timeout_lines": 0,
+      "ollama_timeout_retry": 0,
+      "ollama_timeout_final": 0,
+      "ollama_fail_lines": 0,
+      "timeout_count": 0
+    },
+    "fact_checks": {
+      "91APP": [
+        true,
+        true
+      ],
+      "1329": [
+        true,
+        true
+      ],
+      "480萬": [
+        true,
+        true
+      ],
+      "280萬": [
+        true,
+        true
+      ],
+      "10月16日": [
+        true,
+        true
+      ],
+      "林宜敬": [
+        true,
+        false
+      ],
+      "黃雅萍": [
+        true,
+        false
+      ]
+    },
+    "key_fact_missing": [],
+    "raw_numeric_missing": [],
+    "diff_count": 0,
+    "fact_diff_count": 0,
+    "numeric_diff_count": 0
+  },
+  "tests": {
+    "start_ms": 1797677974511,
+    "end_ms": 1797677999037,
+    "duration_ms": 24526,
+    "rc": 0,
+    "result": "Ran 334 tests in 24.105s, OK"
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1990,
+      "complete": 1990,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797678006387,
+      "last_end_ms": 1797678135821,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    },
+    "timing-91app.csv": {
+      "rows": 134,
+      "complete": 134,
+      "rate": 1.0,
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797678138571,
+      "last_end_ms": 1797678153930,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    }
+  },
+  "artifacts_commit": "6df493b"
+}

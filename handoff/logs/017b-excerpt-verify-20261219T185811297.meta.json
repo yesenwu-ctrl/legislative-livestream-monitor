@@ -1,0 +1,49 @@
+{
+  "task": "017b-excerpt-verify",
+  "status": "待評分",
+  "start": "2026-12-19T18:58:11.297+08:00",
+  "end": "2026-12-19T19:05:05.879+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 21,
+  "cost_usd": 0.034677,
+  "duration_sec": 411.893,
+  "main_sha_before": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "main_sha_after": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "main_changed": false,
+  "merge_approved": false,
+  "cleaned_processes": [
+    "29566:/Applications/Ollama.app/Contents/Resources/ollama runner --model qwen3.5:9b-mlx --port 63590 --ctx-size 65536"
+  ],
+  "cleaned_processes_final": [],
+  "worktree": "/Users/wusen/agent-bridge/worktrees/017b-excerpt-verify",
+  "task_branch": "handoff-task/017b-excerpt-verify",
+  "outbox_files": [
+    "017b-excerpt-verify/91app-check.csv",
+    "017b-excerpt-verify/actions.csv",
+    "017b-excerpt-verify/cards-1118-main.md",
+    "017b-excerpt-verify/cards-91app.md",
+    "017b-excerpt-verify/cards-summary.csv",
+    "017b-excerpt-verify/cross-card-flags.csv",
+    "017b-excerpt-verify/report.md",
+    "017b-excerpt-verify/run-metrics.json",
+    "017b-excerpt-verify/suppressed-1118.csv",
+    "017b-excerpt-verify/test-results.txt",
+    "017b-excerpt-verify/timing-91app.csv",
+    "017b-excerpt-verify/timing.csv",
+    "017b-excerpt-verify/turns-1118.csv",
+    "017b-excerpt-verify/unidentified-1118.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/017b-excerpt-verify-20261219T185811297-pi-events-attempt1.jsonl",
+    "handoff/logs/017b-excerpt-verify-20261219T185811297-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
