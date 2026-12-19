@@ -39,6 +39,7 @@ from pathlib import Path
 from .screen_tracker import (CONFIRM_MIN_RATIO, CONFIRM_MIN_READS,
                              CONFIRM_MIN_SPAN, CONFIRM_WINDOW, arbitrate,
                              detect_handover)
+from .resources import local_inference_lock
 
 LEFT_STRIP = (0.030, 0.18, 0.145, 0.78)
 RIGHT_STRIP = (0.875, 0.21, 0.985, 0.80)
@@ -314,7 +315,9 @@ class NameStripTracker:
             return self.signals[-1] if self.signals else None
         self._last_sample = t
         try:
-            raw = self._sample_fn(t)
+            # OCR 與 ASR／本機摘錄共用本機推論鎖，避免同時搶 CPU/GPU。
+            with local_inference_lock("ocr"):
+                raw = self._sample_fn(t)
         except Exception as exc:
             print(f"[姓名條辨識] t={t:.0f}s 辨識失敗，跳過：{exc!r}",
                   file=sys.stderr)

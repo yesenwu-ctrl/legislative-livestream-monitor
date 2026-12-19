@@ -162,7 +162,7 @@ class CrossSegmentTests(unittest.TestCase):
             sid = store.start_session("x")
             with redirect_stdout(io.StringIO()):
                 stats = run_text_file(str(txt), keywords=KW, store=store,
-                                      session_id=sid)
+                                      session_id=sid, structured=False)
             rows = store.conn.execute(
                 "SELECT level, start_sec FROM alerts ORDER BY id").fetchall()
             self.assertEqual(stats["alerts"], 2)  # yellow then red
@@ -349,7 +349,8 @@ class TextFilePipelineTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 stats = run_text_file(
                     str(txt), keywords=KW, store=store, session_id=sid,
-                    source_url="https://www.youtube.com/watch?v=abc")
+                    source_url="https://www.youtube.com/watch?v=abc",
+                    structured=False)
             self.assertEqual(stats, {"segments": 4, "alerts": 2})
             links = [r[0] for r in store.conn.execute(
                 "SELECT youtube_link FROM alerts ORDER BY id")]
@@ -372,7 +373,8 @@ class TextFilePipelineTests(unittest.TestCase):
                 stats = run_text_file(
                     str(ROOT / "tests" / "sample_transcript.txt"),
                     keywords=KW, store=store, session_id=sid,
-                    source_url="https://www.youtube.com/watch?v=UzvrEwwLUCk")
+                    source_url="https://www.youtube.com/watch?v=UzvrEwwLUCk",
+                    structured=False)
             self.assertEqual(stats["segments"], 5)
             self.assertGreaterEqual(stats["alerts"], 1)
             store.close()
@@ -463,7 +465,7 @@ class AgencyReportTests(unittest.TestCase):
             sid = store.start_session("x")
             with redirect_stdout(io.StringIO()):
                 run_text_file(str(txt), keywords=KW, store=store,
-                              session_id=sid)
+                              session_id=sid, structured=False)
             segs = store.conn.execute(
                 "SELECT level, source FROM segments ORDER BY id").fetchall()
             self.assertEqual(segs[0], ("green", "agency_report"))
@@ -511,7 +513,7 @@ class TimeOffsetTests(unittest.TestCase):
                 run_text_file(str(txt), keywords=KW, store=store,
                               session_id=sid,
                               source_url="https://www.youtube.com/watch?v=UzvrEwwLUCk",
-                              time_offset=1620)
+                              time_offset=1620, structured=False)
             link = store.conn.execute(
                 "SELECT youtube_link FROM alerts").fetchone()[0]
             self.assertIn("t=1622s", link)
@@ -685,7 +687,7 @@ class SourceTrackerTests(unittest.TestCase):
             sid = store.start_session("x")
             with redirect_stdout(io.StringIO()):
                 stats = run_text_file(str(txt), keywords=KW, store=store,
-                                      session_id=sid)
+                                      session_id=sid, structured=False)
             # Only the questioning segment alerts; report downgraded.
             self.assertEqual(stats["alerts"], 1)
             segs = store.conn.execute(

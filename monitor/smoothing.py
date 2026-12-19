@@ -1,5 +1,6 @@
 """順稿與雙重檢查（步驟2/3/5）：順稿、字詞檢查、語意檢查回圈。"""
 from __future__ import annotations
+from .resources import local_inference_lock
 import functools, json, os, re, unicodedata, urllib.request
 from .extract import readable
 
@@ -100,8 +101,9 @@ def _ollama(prompt,timeout=180,options=None):
     payload=json.dumps(body).encode()
     req=urllib.request.Request(OLLAMA_URL,data=payload,headers={"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as r:
-            return (json.loads(r.read().decode()).get("response") or "").strip()
+        with local_inference_lock("ollama_smoothing"):
+            with urllib.request.urlopen(req,timeout=timeout) as r:
+                return (json.loads(r.read().decode()).get("response") or "").strip()
     except Exception:
         return ""
 

@@ -317,7 +317,8 @@ class TextFileFieldTests(unittest.TestCase):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 run_text_file(str(txt), keywords=KW, store=store,
-                              session_id=sid, roster=roster)
+                              session_id=sid, roster=roster,
+                              structured=False)
             row = store.conn.execute(
                 "SELECT member, request, deadline FROM alerts").fetchone()
             store.close()
