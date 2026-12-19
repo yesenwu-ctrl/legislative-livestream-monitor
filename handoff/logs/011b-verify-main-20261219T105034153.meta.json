@@ -1,0 +1,41 @@
+{
+  "task": "011b-verify-main",
+  "status": "待評分",
+  "start": "2026-12-19T10:50:34.153+08:00",
+  "end": "2026-12-19T11:22:28.731+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 23,
+  "cost_usd": 0.038081,
+  "duration_sec": 1911.717,
+  "main_sha_before": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_sha_after": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/011b-verify-main",
+  "task_branch": "handoff-task/011b-verify-main",
+  "outbox_files": [
+    "011b-verify-main/91app-check.csv",
+    "011b-verify-main/actions.csv",
+    "011b-verify-main/cards-1118-main.md",
+    "011b-verify-main/cards-91app.md",
+    "011b-verify-main/cross-card-flags.csv",
+    "011b-verify-main/report.md",
+    "011b-verify-main/run-metrics.json",
+    "011b-verify-main/suppressed-1118.csv",
+    "011b-verify-main/tests.log",
+    "011b-verify-main/timing-91app.csv",
+    "011b-verify-main/timing.csv",
+    "011b-verify-main/turns-1118.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/011b-verify-main-20261219T105034153-pi-events-attempt1.jsonl",
+    "handoff/logs/011b-verify-main-20261219T105034153-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
