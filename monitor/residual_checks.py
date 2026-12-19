@@ -65,7 +65,13 @@ def _iter_card_texts(card: dict):
 
     含摘要（summary）：跨卡矛盾常出現在摘要（例：790 萬只在 #7 摘要）。
     """
-    for i, p in enumerate(card.get("points") or [], 1):
+    pts = card.get("points") or []
+    if isinstance(pts, str):
+        try:
+            pts = json.loads(pts)
+        except Exception:
+            pts = [pts]
+    for i, p in enumerate(pts, 1):
         if str(p).strip():
             yield f"質詢重點{i}", str(p)
     resp = card.get("responders") or []
@@ -166,17 +172,39 @@ def _claim_display(number: str, scale: str, percent: str,
     return number + (scale or "") + (measure or "")
 
 
-def _specific_topic_keywords(card: dict, sentence: str) -> set[str]:
-    """卡片的具體主題關鍵詞中，實際與該數字同句者（避免泛機關詞誤配）。"""
-    s_norm = _norm_keyword(sentence)
-    out = set()
-    for k in _keywords_of(card):
-        if not k or k in _GENERIC_TOPIC_KEYWORDS:
-            continue
-        if len(k) < 2:
-            continue
-        if k in s_norm or _norm_keyword(k.replace("app", "APP")) in s_norm:
-            out.add(k)
+_CLAUSE_REF_RE = re.compile(
+    r"^\s*(?:該|此|其|這|上述|前述|前揭|其中|同樣|平臺|平台|會員|消費者|用戶)")
+
+
+def _specific_topic_keywords(card: dict, sentence: str,
+                             num_start: int = 0) -> set[str]:
+    """卡片的具體主題關鍵詞中，實際與該數字同子句者（避免泛機關詞與
+    同句他案數字誤配，例：91APP 480萬會員，易遊網約70萬人）。"""
+    clauses = list(re.finditer(r"[^，,；;]+", sentence))
+    if not clauses:
+        return set()
+    ci = 0
+    for i, cm in enumerate(clauses):
+        if cm.start() <= num_start <= cm.end():
+            ci = i
+            break
+    cur = clauses[ci].group(0)
+    kws = list(_keywords_of(card))
+
+    def in_text(k, text):
+        tn = _norm_keyword(text)
+        return k in tn
+
+    out = {k for k in kws if k and k not in _GENERIC_TOPIC_KEYWORDS
+           and len(k) >= 2 and in_text(k, cur)}
+    # 逗號後以「該平臺…」等指代延續時，可沿用前一子句的主題關鍵詞；
+    # 但若新子句開頭是另一具名對象（例：易遊網），不得繼承。
+    if not out and ci > 0:
+        prefix = cur[:max(0, num_start - clauses[ci].start())]
+        if _CLAUSE_REF_RE.match(prefix):
+            prev = clauses[ci - 1].group(0)
+            out = {k for k in kws if k and k not in _GENERIC_TOPIC_KEYWORDS
+                   and len(k) >= 2 and in_text(k, prev)}
     return out
 
 
@@ -206,7 +234,7 @@ def extract_numeric_claims(card: dict, text: str,
             unit_key = _quant_unit_key(scale, percent, measure)
             if not unit_key:
                 continue
-            local_kws = _specific_topic_keywords(card, sent)
+            local_kws = _specific_topic_keywords(card, sent, m.start())
             claims.append({
                 "number": number_raw,
                 "scale": scale,

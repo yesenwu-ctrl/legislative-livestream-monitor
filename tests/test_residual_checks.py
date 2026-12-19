@@ -89,6 +89,31 @@ class CrossCardContradictionTests(unittest.TestCase):
         self.assertIn("480萬", ann[7][0])
         self.assertIn("#8", ann[7][0])
 
+    def test_db_json_string_points_detected_and_other_case_number_not_flagged(self):
+        import json
+        cards = [
+            {"id": 6, "case": "headline", "member": "賴士葆",
+             "keywords": json.dumps(["數發部", "資通安全署", "91APP"],
+                                    ensure_ascii=False),
+             "summary": "署長說明關鍵基礎設施掃描。",
+             "points": json.dumps(["委員指出91APP外洩總量達 790 萬筆。"],
+                                  ensure_ascii=False),
+             "responders": "[]"},
+            {"id": 7, "case": "headline", "member": "黃健豪",
+             "keywords": json.dumps(["數發部", "91APP"],
+                                    ensure_ascii=False),
+             "summary": "委員質疑罰則過低。",
+             "points": json.dumps([
+                 "委員指出91APP事件影響480萬會員，易遊網約70萬人受波及。"],
+                 ensure_ascii=False),
+             "responders": "[]"},
+        ]
+        findings = detect_cross_card_contradictions(cards)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["number_a"], "790萬筆")
+        self.assertEqual(findings[0]["number_b"], "480萬")
+        self.assertNotIn("70萬", findings[0]["number_b"])
+
     def test_different_numbers_unrelated_topic_or_agency_only_not_flagged(self):
         cards = [
             {"id": 1, "case": "headline", "member": "甲",
