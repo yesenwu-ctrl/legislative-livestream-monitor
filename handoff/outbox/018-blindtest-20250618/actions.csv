@@ -1,0 +1,12 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_and_017a_precheck,1797679511828,1797679591213,79385,2026-12-19T19:25:11.828+08:00,2026-12-19T19:26:31.213+08:00,讀取 018 任務／STATUS／repo 與 017a、017b 分支報告，確認 017a 摘錄修法程式碼可用（219eb61、22ceaed、81182e4），未改程式碼
+locate_source_metadata,1797679591213,1797679742164,150951,2026-12-19T19:26:31.213+08:00,2026-12-19T19:29:02.164+08:00,查 IVOD Meet=00769990395893276790／完整影片 16765（08:30:15–12:52:00）與 YouTube wYGLShRyfOM（CNEWS 20250618 720p 15136s）；抓 IVOD Meet 21 段委員名單作姓名條候選名冊（非公報）
+integrate_017a_code_cherrypick_e4787e4_b046b3b_8e43908,1797679742164,1797679765000,22836,2026-12-19T19:29:02.164+08:00,2026-12-19T19:29:25.000+08:00,cherry-pick 017a 程式碼至 018 任務分支（不含 017a outbox）：e4787e4、b046b3b、8e43908；最新 code commit 8e43908
+download_ivod_audio,1797679742164,1797679870016,127852,2026-12-19T19:29:02.164+08:00,2026-12-19T19:31:10.016+08:00,下載 IVOD 300K 音源（1642 段 TS 合併；約 15705s）
+download_youtube_720p,1797679742164,1797680222248,480084,2026-12-19T19:29:02.164+08:00,2026-12-19T19:37:02.248+08:00,下載 YouTube 720p 影像供姓名條 OCR 與牆鐘對齊
+write_draft_outbox_commit_44ce048,1797679834819,1797679853000,18181,2026-12-19T19:30:34.819+08:00,2026-12-19T19:30:53.000+08:00,第 20 turn 前寫出並 commit outbox 草稿（44ce048）
+prepare_source,1797681945591,1797681945605,14,2026-12-19T20:05:45.591+08:00,2026-12-19T20:05:45.605+08:00,初始化正式模組與 IVOD 名單嘗試（Demand/Full 兩頁皆無 setStatusParm，ivod_enabled=False）；official=黃彥男 部長；OCR cache=5046 格、strip_samples=4937、calibrated=True、aligner_offset=897.0
+asr_pass_breeze,1797679912411,1797681942505,2030094,2026-12-19T19:31:52.411+08:00,2026-12-19T20:05:42.505+08:00,main Transcriber(Breeze-ASR-25-mlx-q8)＋SileroStreamSegmenter 逐段轉錄（IVOD 16765；1129 段）
+name_strip_ocr_precompute,1797680224503,1797681189610,965107,2026-12-19T19:37:04.503+08:00,2026-12-19T19:53:09.610+08:00,main ocr_strip_frame 同一 3 秒網格預算 5046 格
+run_production_replay,1797681946678,1797682521364,574686,2026-12-19T20:05:46.678+08:00,2026-12-19T20:15:21.364+08:00,正式 run_pipeline replay：姓名條 OCR 3 秒序列掛入、IVOD 名單嘗試、structured 摘錄（Gemini 優先，429 降本機 Ollama qwen3.5:9b-mlx）、一人一卡／跨卡規則
+write_final_outbox,1797682576456,1797682576456,0,2026-12-19T20:16:16.456+08:00,2026-12-19T20:16:16.456+08:00,彙整卡片原文、timing.csv、metrics、report、actions.csv 並 commit（outbox）

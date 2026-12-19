@@ -1,0 +1,29 @@
+index,member,start_sec,source,fallback_reason_short,points,responders,primary_response_points,aux_blank,cross_flags
+1,洪孟楷,2482.624,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(6); 輔助:林俊秀(0),6,1,14
+2,李昆澤,3140.288,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(2),2,0,0
+3,林國成,3294.4,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(1),1,0,0
+4,林國成,3766.624,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(1),1,0,0
+5,陳素月,4475.328,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(4),4,0,0
+6,林俊憲,5004.192,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(1),1,0,0
+7,徐富癸,5317.152,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(3),3,0,9
+8,徐富癸,5514.528,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(3),3,0,0
+9,徐富癸,6001.152,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(3),3,0,0
+10,徐富癸,6423.552,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(1),1,0,0
+11,徐富癸,6512.544,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(6),6,0,0
+12,蔡其昌,6826.592,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(1),1,0,0
+13,徐富癸,6850.112,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(3),3,0,0
+14,徐富癸,6991.104,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4),4,0,0
+15,葛如鈞,7924.928,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(1),1,0,0
+16,黃健豪,9405.056,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(1),1,0,4
+17,劉書彬,9428.576,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(5),5,0,2
+18,黃健豪,9475.616,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,3,主要:黃彥男(3),3,0,0
+19,劉書彬,9616.736,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4),4,0,0
+20,黃健豪,9866.08,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(2),2,0,0
+21,張雅琳,10530.496,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(2),2,0,0
+22,翁曉玲,10983.168,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4),4,0,0
+23,魯明哲,11700.384,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4),4,0,20
+24,葉元之,12090.528,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4),4,0,0
+25,廖先翔,12640.64,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(2),2,0,0
+26,游顥,13679.072,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(5),5,0,2
+27,王鴻薇,14122.272,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,4,主要:黃彥男(4),4,0,9
+28,王鴻薇,14585.024,LLM／Ollama（qwen3.5:9b-mlx）,Gemini 429→Ollama,5,主要:黃彥男(4); 輔助:林俊秀(0),4,1,0

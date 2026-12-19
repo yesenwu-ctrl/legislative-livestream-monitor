@@ -1,0 +1,608 @@
+{
+  "task": "018-blindtest-20250618",
+  "date": "2025-06-18",
+  "main_commit": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "origin_main": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "main_unchanged": true,
+  "main_commit_declared": "ceada7e",
+  "code_commit": "8e43908b05b76d7a3caa97db7df778fa92955c31",
+  "head_commit_at_outbox": "44ce04806e278125e9146eb8abd65a147475b2a5",
+  "code_base": "ceada7e + 017a code cherry-picks e4787e4/b046b3b/8e43908",
+  "code_commits": [
+    "e4787e4",
+    "b046b3b",
+    "8e43908"
+  ],
+  "task_branch": "handoff-task/018-blindtest-20250618",
+  "task_start_ms": 1797679511828,
+  "task_started_at": "2026-12-19T19:25:11.828+08:00",
+  "run_start_ms": 1797681946678,
+  "run_started_at": "2026-12-19T20:05:46.678+08:00",
+  "run_end_ms": 1797682521364,
+  "run_ended_at": "2026-12-19T20:15:21.364+08:00",
+  "run_duration_ms": 574686,
+  "settings": {
+    "source_audio": "IVOD Play/Full/300K/16765 (Meet=00769990395893276790; 1642 chunks; wall 08:30:15-12:52:00)",
+    "audio_wall_start": "08:30:15",
+    "source_video": "https://www.youtube.com/watch?v=wYGLShRyfOM (CNEWS 20250618, 720p, 15136s)",
+    "screen_interval_sec": 3.0,
+    "screen_offset": "auto from wall clock (audio_wall_start)",
+    "ivod_page_attempted": "https://ivod.ly.gov.tw/Demand/Meetvod?Meet=00769990395893276790 ; https://ivod.ly.gov.tw/Play/Full/300K/16765",
+    "ivod_enabled": false,
+    "ivod_roster": "21 clips from IVOD Meet pages (candidate names only)",
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "structured": true,
+    "punctuate": false,
+    "official": "黃彥男 部長",
+    "chair": "",
+    "llm": "Gemini gemini-flash-latest first; 429/fail fallback Ollama qwen3.5:9b-mlx; no Qwen4/llama-server"
+  },
+  "metrics": {
+    "case": "2025-06-18 交通委員會（數位發展部 AI 專題報告）",
+    "segments": 1129,
+    "unidentified": 72,
+    "unidentified_rate": 0.0638,
+    "turns": 41,
+    "member_turns": 39,
+    "carded_turns": 28,
+    "alerts": 28,
+    "members_with_cards": 17,
+    "one_card_per_member_rate": 0.7059,
+    "card_counts": {
+      "洪孟楷": 1,
+      "李昆澤": 1,
+      "林國成": 2,
+      "陳素月": 1,
+      "林俊憲": 1,
+      "徐富癸": 7,
+      "蔡其昌": 1,
+      "葛如鈞": 1,
+      "黃健豪": 3,
+      "劉書彬": 2,
+      "張雅琳": 1,
+      "翁曉玲": 1,
+      "魯明哲": 1,
+      "葉元之": 1,
+      "廖先翔": 1,
+      "游顥": 1,
+      "王鴻薇": 2
+    },
+    "points_dist": {
+      "3": 8,
+      "4": 7,
+      "5": 13
+    },
+    "elapsed": 574.686,
+    "structured": true,
+    "strip_samples": 4937,
+    "strip_left_hits": 1375,
+    "strip_right_hits": 1943,
+    "strip_wall_hits": 3985,
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "source": "IVOD 16765 (Meet=00769990395893276790) + YouTube wYGLShRyfOM 720p",
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "official": "黃彥男 部長",
+    "chair": "",
+    "asr_segments": 1129,
+    "ocr_cache_frames": 5046,
+    "aligner_offset": 897.0,
+    "time_offset": -897.0
+  },
+  "timing": {
+    "rows": 3500,
+    "complete": 3500,
+    "rate": 1.0,
+    "actions": {
+      "identity": 1129,
+      "persist_segment": 1129,
+      "segment_process": 1129,
+      "turn_end": 28,
+      "structured": 28,
+      "persist_card": 28,
+      "notify": 28,
+      "merge_cards": 1
+    },
+    "first_start_ms": 1797681946679,
+    "last_end_ms": 1797682521343,
+    "fields": [
+      "action",
+      "start_ms",
+      "end_ms",
+      "duration_ms",
+      "source",
+      "start_sec",
+      "member",
+      "detail",
+      "started_at",
+      "ended_at"
+    ]
+  },
+  "one_card": {
+    "distinct_labels": 17,
+    "max_cards_per_label": 7,
+    "labels_with_gt1": 5,
+    "counts": {
+      "洪孟楷": 1,
+      "李昆澤": 1,
+      "林國成": 2,
+      "陳素月": 1,
+      "林俊憲": 1,
+      "徐富癸": 7,
+      "蔡其昌": 1,
+      "葛如鈞": 1,
+      "黃健豪": 3,
+      "劉書彬": 2,
+      "張雅琳": 1,
+      "翁曉玲": 1,
+      "魯明哲": 1,
+      "葉元之": 1,
+      "廖先翔": 1,
+      "游顥": 1,
+      "王鴻薇": 2
+    },
+    "one_card_per_member_rate": 0.7059
+  },
+  "source_counts": {
+    "LLM／Ollama（qwen3.5:9b-mlx）": 28
+  },
+  "points_dist": {
+    "5": 13,
+    "4": 7,
+    "3": 8
+  },
+  "per_card_sources": [
+    {
+      "index": 1,
+      "member": "洪孟楷",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 2,
+      "member": "李昆澤",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 3,
+      "member": "林國成",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 4,
+      "member": "林國成",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 5,
+      "member": "陳素月",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 6,
+      "member": "林俊憲",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 7,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 8,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 9,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 10,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 11,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 12,
+      "member": "蔡其昌",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 13,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 14,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 15,
+      "member": "葛如鈞",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 16,
+      "member": "黃健豪",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 17,
+      "member": "劉書彬",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 18,
+      "member": "黃健豪",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 19,
+      "member": "劉書彬",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 20,
+      "member": "黃健豪",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 21,
+      "member": "張雅琳",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 22,
+      "member": "翁曉玲",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 23,
+      "member": "魯明哲",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 24,
+      "member": "葉元之",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 25,
+      "member": "廖先翔",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 26,
+      "member": "游顥",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 27,
+      "member": "王鴻薇",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    },
+    {
+      "index": 28,
+      "member": "王鴻薇",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama"
+    }
+  ],
+  "llm_log_stats": {
+    "gemini_429": 28,
+    "gemini_fail_lines": 28,
+    "ollama_timeout_lines": 1,
+    "ollama_timeout_retry": 1,
+    "ollama_timeout_final": 0,
+    "ollama_fail_lines": 0,
+    "source_lines": {
+      "ollama": 56
+    },
+    "timeout_count": 1
+  },
+  "llm_lines_tail": [
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #16 [02:36:45] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #17 [02:37:08] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #18 [02:37:55] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #19 [02:40:16] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #20 [02:44:26] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] Ollama 逾時（第 1/2 次，timeout=180s）→重試一次",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #21 [02:55:30] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #22 [03:03:03] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #23 [03:15:00] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #24 [03:21:30] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #25 [03:30:40] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #26 [03:47:59] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #27 [03:55:22] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #28 [04:03:05] 摘錄來源：ollama"
+  ],
+  "primary_response_blank_cards": [
+    "#6 林俊憲",
+    "#10 徐富癸",
+    "#12 蔡其昌",
+    "#15 葛如鈞",
+    "#16 黃健豪"
+  ],
+  "screen": {
+    "samples": 4937,
+    "left_hits": 1375,
+    "right_hits": 1943,
+    "wall_hits": 3985,
+    "calibrated": true,
+    "degraded": false,
+    "left_names": {
+      "洪孟楷": 11,
+      "李昆澤": 50,
+      "林國成": 136,
+      "陳素月": 58,
+      "林俊憲": 74,
+      "許智傑": 85,
+      "徐富癸": 75,
+      "邱若華": 25,
+      "蔡其昌": 161,
+      "葛如鈞": 1,
+      "劉書彬": 1,
+      "黃健豪": 176,
+      "張雅琳": 51,
+      "翁曉玲": 15,
+      "葉元之": 71,
+      "鍾佳濱": 23,
+      "魯明哲": 166,
+      "廖先翔": 16,
+      "王鴻薇": 68,
+      "何欣純": 112
+    },
+    "right_names": {
+      "黃彥男": 1921,
+      "林宜敬": 16,
+      "王誠明": 5,
+      "沈恆光": 1
+    }
+  },
+  "cross_card_flags": {
+    "1": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #16 黃健豪「委員引用英國與美國資料，指出 AI 詐騙造成 8 億美元損失，且長者易成為受害者。」數字不一致（87億元 vs 8億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（87億元 vs 50億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「啊，警政服務這個，app，下載超過，100，萬次，臺灣大哥大的反詐戰警超過，10，萬，然後這，whose，code，下超過，5000。」數字不一致（100萬 vs 1萬次；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（100萬 vs 30萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（100萬 vs 50萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（100萬 vs 1000萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「萬到，1000，萬，個人的是，5，萬到，500，萬，我看你們的等級是把它當作個人在罰不是把它當作機構在罰部長會不會裁罰太輕，30，萬的。」數字不一致（100萬 vs 1萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「制，目前看起來沒有為什麼因為在你們，5，月，22，號健報說開罰，100，萬之後6，月，5，號你們數發部又收到了，23，件，meta。」數字不一致（100萬 vs 1萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #16 黃健豪「委員引用英國與美國資料，指出 AI 詐騙造成 8 億美元損失，且長者易成為受害者。」數字不一致（10億 vs 8億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（10億 vs 50億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #16 黃健豪「委員引用英國與美國資料，指出 AI 詐騙造成 8 億美元損失，且長者易成為受害者。」數字不一致（1億 vs 8億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（1億 vs 50億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（1萬人 vs 30萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（1萬人 vs 1000萬；共同關鍵詞 打詐）"
+    ],
+    "7": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（1萬次 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #17 劉書彬「可能這個基本法還不需要去管到這邊的法律但是我是想說這個基本法還是一個框架啦那所以框架裡面可能就是說你事實上我們剛剛所說的只要幾個字而已大概不到一個十個字就可以在一條條文就把它衝。」數字不一致（14個 vs 10個；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #26 游顥「針對中華電信重建憑證許可權，目前需等待 Google 重新審核預計耗時 6 到 9 個月才能完成申請。」數字不一致（14個 vs 9個；共同關鍵詞 主權ai）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #17 劉書彬「可能這個基本法還不需要去管到這邊的法律但是我是想說這個基本法還是一個框架啦那所以框架裡面可能就是說你事實上我們剛剛所說的只要幾個字而已大概不到一個十個字就可以在一條條文就把它衝。」數字不一致（2個 vs 10個；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #26 游顥「針對中華電信重建憑證許可權，目前需等待 Google 重新審核預計耗時 6 到 9 個月才能完成申請。」數字不一致（2個 vs 9個；共同關鍵詞 主權ai）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（1萬次 vs 30萬元；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（1萬次 vs 50萬；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（1萬次 vs 1000萬；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「對 Meta 臉書違規廣告僅開罰100萬元低於法定上限，未能產生足夠嚇阻效果。」數字不一致（1萬次 vs 100萬元；共同關鍵詞 打詐）"
+    ],
+    "16": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（8億 vs 87億元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「騙多少錢都寄十億嘛八十七億又創高峰，4，月，76，億，5，月又暴升到，87，億又增加了，14，個百分點。」數字不一致（8億 vs 10億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「騙多少錢都寄十億嘛八十七億又創高峰，4，月，76，億，5，月又暴升到，87，億又增加了，14，個百分點。」數字不一致（8億 vs 1億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（8億 vs 50億；共同關鍵詞 打詐）"
+    ],
+    "17": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「針對現有的 14 個委員版本，官員承諾將進行歸納工作以形成一個共識版本，並明確表示將於 7 月 15 日提出該綜合版草案。」數字不一致（10個 vs 14個；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「鑑別流程必須包含2個步驟，先確認發訊號碼為「111」，再檢查內容是否帶有使用者手機末三位數碼。」數字不一致（10個 vs 2個；共同關鍵詞 打詐）"
+    ],
+    "23": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（50億 vs 87億元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（30萬元 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（50萬 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（1000萬 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（1萬 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「騙多少錢都寄十億嘛八十七億又創高峰，4，月，76，億，5，月又暴升到，87，億又增加了，14，個百分點。」數字不一致（50億 vs 10億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「騙多少錢都寄十億嘛八十七億又創高峰，4，月，76，億，5，月又暴升到，87，億又增加了，14，個百分點。」數字不一致（50億 vs 1億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「講的我們看不到第二層消費者更看不到，2350，萬人都是被詐騙的物件我們看不到他的後面的出資者所以說才會要求說。」數字不一致（30萬元 vs 1萬人；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「講的我們看不到第二層消費者更看不到，2350，萬人都是被詐騙的物件我們看不到他的後面的出資者所以說才會要求說。」數字不一致（1000萬 vs 1萬人；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「啊，警政服務這個，app，下載超過，100，萬次，臺灣大哥大的反詐戰警超過，10，萬，然後這，whose，code，下超過，5000。」數字不一致（30萬元 vs 1萬次；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「啊，警政服務這個，app，下載超過，100，萬次，臺灣大哥大的反詐戰警超過，10，萬，然後這，whose，code，下超過，5000。」數字不一致（50萬 vs 1萬次；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「啊，警政服務這個，app，下載超過，100，萬次，臺灣大哥大的反詐戰警超過，10，萬，然後這，whose，code，下超過，5000。」數字不一致（1000萬 vs 1萬次；共同關鍵詞 主權ai、打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #16 黃健豪「委員引用英國與美國資料，指出 AI 詐騙造成 8 億美元損失，且長者易成為受害者。」數字不一致（50億 vs 8億；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「對 Meta 臉書違規廣告僅開罰100萬元低於法定上限，未能產生足夠嚇阻效果。」數字不一致（30萬元 vs 100萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「制，目前看起來沒有為什麼因為在你們，5，月，22，號健報說開罰，100，萬之後6，月，5，號你們數發部又收到了，23，件，meta。」數字不一致（30萬元 vs 1萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「對 Meta 臉書違規廣告僅開罰100萬元低於法定上限，未能產生足夠嚇阻效果。」數字不一致（50萬 vs 100萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「制，目前看起來沒有為什麼因為在你們，5，月，22，號健報說開罰，100，萬之後6，月，5，號你們數發部又收到了，23，件，meta。」數字不一致（50萬 vs 1萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「對 Meta 臉書違規廣告僅開罰100萬元低於法定上限，未能產生足夠嚇阻效果。」數字不一致（1000萬 vs 100萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「制，目前看起來沒有為什麼因為在你們，5，月，22，號健報說開罰，100，萬之後6，月，5，號你們數發部又收到了，23，件，meta。」數字不一致（1000萬 vs 1萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #27 王鴻薇「對 Meta 臉書違規廣告僅開罰100萬元低於法定上限，未能產生足夠嚇阻效果。」數字不一致（1萬 vs 100萬元；共同關鍵詞 打詐）"
+    ],
+    "26": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「針對現有的 14 個委員版本，官員承諾將進行歸納工作以形成一個共識版本，並明確表示將於 7 月 15 日提出該綜合版草案。」數字不一致（9個 vs 14個；共同關鍵詞 主權ai）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「鑑別流程必須包含2個步驟，先確認發訊號碼為「111」，再檢查內容是否帶有使用者手機末三位數碼。」數字不一致（9個 vs 2個；共同關鍵詞 主權ai）"
+    ],
+    "27": [
+      "跨卡矛盾待核對（同主題不同數字）：與 #1 洪孟楷「委員強調5月詐騙金額暴增至 87 億元，遠高於去年同月，質疑僅開罰 100 萬無法嚇阻大型科技巨頭持續刊登廣告。」數字不一致（1萬 vs 100萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #7 徐富癸「啊，警政服務這個，app，下載超過，100，萬次，臺灣大哥大的反詐戰警超過，10，萬，然後這，whose，code，下超過，5000。」數字不一致（100萬元 vs 1萬次；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（100萬元 vs 30萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員質疑現行第三方支付量能登入制度缺乏明確監管法規，且發現某公司涉及洗錢達 50 億卻僅被裁罰 30 萬元。」數字不一致（1萬 vs 30萬元；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（100萬元 vs 50萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（1萬 vs 50萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（100萬元 vs 1000萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「委員指出該案涉案金額高達 50 億，但依據洗錢防制法機構罰鍰應為 50 萬至 1000 萬，部長承認目前是用個人尺度裁罰。」數字不一致（1萬 vs 1000萬；共同關鍵詞 打詐）",
+      "跨卡矛盾待核對（同主題不同數字）：與 #23 魯明哲「萬到，1000，萬，個人的是，5，萬到，500，萬，我看你們的等級是把它當作個人在罰不是把它當作機構在罰部長會不會裁罰太輕，30，萬的。」數字不一致（100萬元 vs 1萬；共同關鍵詞 打詐）"
+    ]
+  },
+  "actions": [
+    {
+      "action": "task_start_and_017a_precheck",
+      "start_ms": 1797679511828,
+      "end_ms": 1797679591213,
+      "duration_ms": 79385,
+      "started_at": "2026-12-19T19:25:11.828+08:00",
+      "ended_at": "2026-12-19T19:26:31.213+08:00",
+      "detail": "讀取 018 任務／STATUS／repo 與 017a、017b 分支報告，確認 017a 摘錄修法程式碼可用（219eb61、22ceaed、81182e4），未改程式碼"
+    },
+    {
+      "action": "locate_source_metadata",
+      "start_ms": 1797679591213,
+      "end_ms": 1797679742164,
+      "duration_ms": 150951,
+      "started_at": "2026-12-19T19:26:31.213+08:00",
+      "ended_at": "2026-12-19T19:29:02.164+08:00",
+      "detail": "查 IVOD Meet=00769990395893276790／完整影片 16765（08:30:15–12:52:00）與 YouTube wYGLShRyfOM（CNEWS 20250618 720p 15136s）；抓 IVOD Meet 21 段委員名單作姓名條候選名冊（非公報）"
+    },
+    {
+      "action": "integrate_017a_code_cherrypick_e4787e4_b046b3b_8e43908",
+      "start_ms": 1797679742164,
+      "end_ms": 1797679765000,
+      "duration_ms": 22836,
+      "started_at": "2026-12-19T19:29:02.164+08:00",
+      "ended_at": "2026-12-19T19:29:25.000+08:00",
+      "detail": "cherry-pick 017a 程式碼至 018 任務分支（不含 017a outbox）：e4787e4、b046b3b、8e43908；最新 code commit 8e43908"
+    },
+    {
+      "action": "download_ivod_audio",
+      "start_ms": 1797679742164,
+      "end_ms": 1797679870016,
+      "duration_ms": 127852,
+      "started_at": "2026-12-19T19:29:02.164+08:00",
+      "ended_at": "2026-12-19T19:31:10.016+08:00",
+      "detail": "下載 IVOD 300K 音源（1642 段 TS 合併；約 15705s）"
+    },
+    {
+      "action": "download_youtube_720p",
+      "start_ms": 1797679742164,
+      "end_ms": 1797680222248,
+      "duration_ms": 480084,
+      "started_at": "2026-12-19T19:29:02.164+08:00",
+      "ended_at": "2026-12-19T19:37:02.248+08:00",
+      "detail": "下載 YouTube 720p 影像供姓名條 OCR 與牆鐘對齊"
+    },
+    {
+      "action": "write_draft_outbox_commit_44ce048",
+      "start_ms": 1797679834819,
+      "end_ms": 1797679853000,
+      "duration_ms": 18181,
+      "started_at": "2026-12-19T19:30:34.819+08:00",
+      "ended_at": "2026-12-19T19:30:53.000+08:00",
+      "detail": "第 20 turn 前寫出並 commit outbox 草稿（44ce048）"
+    },
+    {
+      "action": "prepare_source",
+      "start_ms": 1797681945591,
+      "end_ms": 1797681945605,
+      "duration_ms": 14,
+      "started_at": "2026-12-19T20:05:45.591+08:00",
+      "ended_at": "2026-12-19T20:05:45.605+08:00",
+      "detail": "初始化正式模組與 IVOD 名單嘗試（Demand/Full 兩頁皆無 setStatusParm，ivod_enabled=False）；official=黃彥男 部長；OCR cache=5046 格、strip_samples=4937、calibrated=True、aligner_offset=897.0"
+    },
+    {
+      "action": "asr_pass_breeze",
+      "start_ms": 1797679912411,
+      "end_ms": 1797681942505,
+      "duration_ms": 2030094,
+      "started_at": "2026-12-19T19:31:52.411+08:00",
+      "ended_at": "2026-12-19T20:05:42.505+08:00",
+      "detail": "main Transcriber(Breeze-ASR-25-mlx-q8)＋SileroStreamSegmenter 逐段轉錄（IVOD 16765；1129 段）"
+    },
+    {
+      "action": "name_strip_ocr_precompute",
+      "start_ms": 1797680224503,
+      "end_ms": 1797681189610,
+      "duration_ms": 965107,
+      "started_at": "2026-12-19T19:37:04.503+08:00",
+      "ended_at": "2026-12-19T19:53:09.610+08:00",
+      "detail": "main ocr_strip_frame 同一 3 秒網格預算 5046 格"
+    },
+    {
+      "action": "run_production_replay",
+      "start_ms": 1797681946678,
+      "end_ms": 1797682521364,
+      "duration_ms": 574686,
+      "started_at": "2026-12-19T20:05:46.678+08:00",
+      "ended_at": "2026-12-19T20:15:21.364+08:00",
+      "detail": "正式 run_pipeline replay：姓名條 OCR 3 秒序列掛入、IVOD 名單嘗試、structured 摘錄（Gemini 優先，429 降本機 Ollama qwen3.5:9b-mlx）、一人一卡／跨卡規則"
+    },
+    {
+      "action": "write_final_outbox",
+      "start_ms": 1797682576456,
+      "end_ms": 1797682576456,
+      "duration_ms": 0,
+      "started_at": "2026-12-19T20:16:16.456+08:00",
+      "ended_at": "2026-12-19T20:16:16.456+08:00",
+      "detail": "彙整卡片原文、timing.csv、metrics、report、actions.csv 並 commit（outbox）"
+    }
+  ],
+  "anomalies": [
+    "IVOD 發言名單降級：正式 make_ivod_client_from_page 嘗試 Demand 頁與 Play/Full/300K/16765 兩頁皆解析不到 setStatusParm，ivod_enabled=false，依規格明示降級姓名條／唱名；另以 IVOD Meet 頁 21 段委員發言名單僅作姓名條候選名冊（未作公報／事後名單生產輸入）。",
+    "摘錄來源分布：{\"LLM／Ollama（qwen3.5:9b-mlx）\": 28}；退回原因：{\"Gemini 429→Ollama\": 28}；LLM stderr 統計：{\"gemini_429\": 28, \"gemini_fail_lines\": 28, \"ollama_timeout_lines\": 1, \"ollama_timeout_retry\": 1, \"ollama_timeout_final\": 0, \"ollama_fail_lines\": 0, \"source_lines\": {\"ollama\": 56}, \"timeout_count\": 1}；未使用 Qwen4／llama-server。",
+    "本場為 4h22m IVOD 完整音源重跑 ASR（Breeze-ASR-25-mlx-q8），非既有 DB 回放；ASR 與姓名條 OCR 以正式模組同一 3 秒網格分前段平行預算，再由正式 run_pipeline replay_segments 產出卡片（未改程式碼、未調參）。",
+    "音源牆鐘起點 08:30:15；YouTube 影像 wYGLShRyfOM（15136s、720p）以牆鐘自動對齊（aligner_offset=897.0s、time_offset=-897.0s）。",
+    "姓名條 OCR 自動牆鐘對齊：calibrated=True、結束時 degraded=False；取樣 4937 格、左命中 1375、右命中 1943、牆鐘命中 3985。",
+    "本場官員採 IVOD 會議事由與任務說明（部長黃彥男、政務次長林宜敬），以場次 roster（data/runs/0618/session-legislators.yaml，由 repo 名冊＋IVOD 名單/事由產生）傳入；未修改 repo legislators.yaml、未用現行名單寫死。",
+    "主要回應空白卡：#6 林俊憲、#10 徐富癸、#12 蔡其昌、#15 葛如鈞、#16 黃健豪（照實列出）。"
+  ]
+}

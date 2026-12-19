@@ -1,0 +1,45 @@
+{
+  "task": "018-blindtest-20250618",
+  "status": "待評分",
+  "start": "2026-12-19T19:25:11.828+08:00",
+  "end": "2026-12-19T20:16:34.829+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 42,
+  "cost_usd": 0.139878,
+  "duration_sec": 3080.142,
+  "main_sha_before": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "main_sha_after": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "main_changed": false,
+  "merge_approved": false,
+  "cleaned_processes": [
+    "70757:/Applications/Ollama.app/Contents/Resources/ollama runner --model qwen3.5:9b-mlx --port 50409 --ctx-size 65536"
+  ],
+  "cleaned_processes_final": [],
+  "worktree": "/Users/wusen/agent-bridge/worktrees/018-blindtest-20250618",
+  "task_branch": "handoff-task/018-blindtest-20250618",
+  "outbox_files": [
+    "018-blindtest-20250618/actions.csv",
+    "018-blindtest-20250618/cards-0618.md",
+    "018-blindtest-20250618/cards-summary.csv",
+    "018-blindtest-20250618/cross-card-flags.csv",
+    "018-blindtest-20250618/per-card-sources.csv",
+    "018-blindtest-20250618/report.md",
+    "018-blindtest-20250618/run-metrics.json",
+    "018-blindtest-20250618/suppressed-0618.csv",
+    "018-blindtest-20250618/timing.csv",
+    "018-blindtest-20250618/turns-0618.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/018-blindtest-20250618-20261219T192511828-pi-events-attempt1.jsonl",
+    "handoff/logs/018-blindtest-20250618-20261219T192511828-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
