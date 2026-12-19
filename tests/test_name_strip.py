@@ -138,6 +138,40 @@ class PairLockTest(unittest.TestCase):
         self.assertEqual(member, "許智傑")  # 未對齊不逐段修正
         self.assertIn("整輪佐證", note)
 
+    def test_audio_time_queries_convert_video_offset(self):
+        # offset=+1000（音訊 = 影像 + 1000）：正確音訊 t=2500 對應影像
+        # t=1500（洪孟楷）；舊寫法直接拿 t=2500 會讀到未來 2440–2500 的
+        # 陳素月（未來 15–16 分鐘的姓名條），不得再發生。
+        names = {}
+        for i in range(21):
+            names[1440 + i * 3] = "洪孟楷"
+            names[2440 + i * 3] = "陳素月"
+
+        def fn(t):
+            return StripSignal(t=t, left=names.get(t, ""),
+                               right="林宜敬", wall=36000.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn)
+        for t in sorted(names):
+            tr.sample(float(t))
+        tr.aligner.add(1440.0, 36000.0 + 1440.0, 2440.0,
+                       36000.0 + 1440.0)
+        self.assertEqual(tr.aligner.offset, 1000.0)
+        self.assertEqual(tr.pair_at(2500.0), ("洪孟楷", "林宜敬",
+                                             "洪孟楷", "林宜敬"))
+        self.assertEqual(tr.name_count(2500.0, "洪孟楷"), 20)
+        self.assertEqual(tr.name_count(2500.0, "陳素月"), 0)
+        self.assertTrue(tr.boundary_near(3440.0))
+        member, note = tr.arbitrate_at(2500.0, "許智傑")
+        self.assertEqual(member, "洪孟楷")
+        self.assertIn("依截圖修正", note)
+        from monitor.committee import IdentityLock
+        member, _note, ev = IdentityLock(roster=None, strip=tr).resolve(
+            2500.0, "洪孟楷")
+        self.assertEqual(member, "洪孟楷")
+        self.assertEqual(ev["strip_confirmed"], "洪孟楷")
+
 
 class AdvanceSamplingTest(unittest.TestCase):
     def test_advance_to_samples_every_interval_in_media_time(self):
