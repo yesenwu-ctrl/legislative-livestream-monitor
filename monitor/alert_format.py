@@ -14,6 +14,37 @@ GEMINI_KEYCHAIN_SERVICE = "gemini-api-key"
 _warned_no_key = False
 _last_gemini_fail = ""
 _last_ollama_fail = ""
+_POINT_PLACEHOLDER_RE = re.compile(r"[（(]原文要點不足[）)]")
+_NO_PRIMARY_RESPONSE = "主要受質詢人未回應"
+_OLD_NO_PRIMARY_RESPONSE = "（本輪無主要受質詢人回應句）"
+
+
+def _strip_point_placeholder(text) -> str:
+    """移除「（原文要點不足）」佔位字樣；只剩空殼者回空字串。"""
+    s = _POINT_PLACEHOLDER_RE.sub("", str(text or "")).strip()
+    s = re.sub(r"^[，,；;、\s]+|[，,；;、\s]+$", "", s)
+    return s if s and s not in "。！？!?）)" else ""
+
+
+def _sanitize_point_placeholders(out: dict) -> dict:
+    """卡片不得出現「（原文要點不足）」佔位句（含回應與摘要）。"""
+    if not out:
+        return out
+    pts = []
+    for p in out.get("points") or []:
+        t = _strip_point_placeholder(p)
+        if t:
+            pts.append(t)
+    out["points"] = pts
+    for r in out.get("responders") or []:
+        r["points"] = [t for t in (_strip_point_placeholder(p)
+                                   for p in (r.get("points") or [])) if t]
+        if r.get("note"):
+            r["note"] = _POINT_PLACEHOLDER_RE.sub("", str(r["note"])).strip()
+    if out.get("summary"):
+        out["summary"] = _POINT_PLACEHOLDER_RE.sub(
+            "", str(out["summary"])).strip()
+    return out
 
 
 def _clean_key(key: str) -> str:
@@ -724,7 +755,9 @@ def fragment_reasons(point, source=""):
     t = _strip_time_prefix(str(point or ""))
     if not t:
         return ["空白"]
-    if "（原文要點不足）" in t or "（本輪無" in t:
+    if "（原文要點不足）" in t:
+        return ["佔位句"]
+    if "（本輪無" in t or _NO_PRIMARY_RESPONSE in t:
         return []
     reasons = []
     if len(t) < 4:
@@ -924,7 +957,7 @@ def clean_response_points(out, questioner="", chair="", source="",
             return False
         if re.fullmatch(r"[（(]?本輪無[^）)]*[）)]?", t):
             return True
-        if "（本輪無" in t:
+        if "（本輪無" in t or _NO_PRIMARY_RESPONSE in t:
             return True
         # 委員問句／空話不得當官員回應
         if is_response:
@@ -1026,23 +1059,30 @@ def clean_response_points(out, questioner="", chair="", source="",
                 "dropped": dropped})
     if dedup_log:
         out["dedup_log"] = dedup_log
-    # 主要無回應句須明標，不得留空；輔助無實質內容則移除
+    # 主要無回應句須明寫「主要受質詢人未回應」，不得留空；
+    # 有輔助回應者時一併保留標示，輔助無實質內容且無註記才移除。
     final = []
     has_main = False
     for r in cleaned_resp:
         if r.get("role") == "主要":
             has_main = True
+            r["points"] = [p for p in (r.get("points") or [])
+                           if p not in (_NO_PRIMARY_RESPONSE,
+                                        _OLD_NO_PRIMARY_RESPONSE)]
             if not r.get("points"):
-                r["points"] = ["（本輪無主要受質詢人回應句）"]
+                r["points"] = [_NO_PRIMARY_RESPONSE]
             final.append(r)
         else:
-            if r.get("points") or is_rule:
+            if r.get("points") or r.get("note") or is_rule:
                 final.append(r)
     if not has_main and final:
         final[0]["role"] = "主要"
         final[0]["note"] = ""
+        final[0]["points"] = [p for p in (final[0].get("points") or [])
+                              if p not in (_NO_PRIMARY_RESPONSE,
+                                           _OLD_NO_PRIMARY_RESPONSE)]
         if not final[0].get("points"):
-            final[0]["points"] = ["（本輪無主要受質詢人回應句）"]
+            final[0]["points"] = [_NO_PRIMARY_RESPONSE]
     out["responders"] = final
     return out
 
@@ -1156,13 +1196,17 @@ def guard_role_reversal(out, text, officials=None, roster=None,
         sents = [x.strip() for x in re.split(r"(?<=[。！？!?])",
                                              str(out["summary"])) if x.strip()]
         out["summary"] = "".join(x for x in sents if _name_ok(x))
-    # 頂層 points 不可空（LLM 也不得用原始 ASR 長段補滿）
+    # 佔位句清除：先移除「（原文要點不足）」；不足時稍後由 ensure_points_range
+    # 以規則式摘錄補齊並標「（規則式摘錄）」。
+    out = _sanitize_point_placeholders(out)
     if not out.get("points"):
         if is_rule:
             from .extract import excerpt
-            out["points"] = [excerpt(text) or ensure_sentence_end(text[:120])]
+            one = excerpt(text) or (ensure_sentence_end(text[:120])
+                                    if str(text or "").strip() else "")
+            out["points"] = [one] if one else []
         else:
-            out["points"] = ["（原文要點不足）"]
+            out["points"] = []
     # 事實護欄（不得出現原文沒有的數字／人名位置）
     try:
         out = fact_guard_structure(out, text)
@@ -1196,13 +1240,19 @@ def guard_role_reversal(out, text, officials=None, roster=None,
             r["points"] = kept_r
     if gate_log:
         out["gate_log"] = gate_log
-    # LLM 不以原始 ASR 段落補點；關鍵事實由 prompt 要求，不足時明標
-    # 3–5 點；LLM 不足時明標「（原文要點不足）」不補原始 ASR
+    # 3–5 點；要點不足時改用規則式摘錄補齊並標「（規則式摘錄）」，
+    # 不得輸出「（原文要點不足）」佔位句。
     try:
         out = ensure_points_range(out, text, keywords=focus_keywords,
                                   fill_from_source=is_rule)
     except Exception:
         pass
+    # 回應點也不得殘留佔位句；主要無回應維持明寫「主要受質詢人未回應」
+    out = _sanitize_point_placeholders(out)
+    for r in out.get("responders") or []:
+        if r.get("role") == "主要" and not r.get("points"):
+            r["points"] = [_NO_PRIMARY_RESPONSE]
+    out = _sanitize_point_placeholders(out)
     return out
 
 
@@ -1369,7 +1419,7 @@ def _score_unit(u, keywords):
 
 
 def rule_points(text, keywords=None, source="", min_points=3, max_points=5):
-    """規則式要點：3–5 點；原文不足時明標「（原文要點不足）」不灌水。"""
+    """規則式要點：3–5 點；原文不足時改用摘錄句，不輸出佔位句。"""
     units = _source_units(text)
     ranked = sorted(enumerate(units),
                     key=lambda p: (-_score_unit(p[1], keywords), p[0]))
@@ -1398,13 +1448,11 @@ def rule_points(text, keywords=None, source="", min_points=3, max_points=5):
         if one:
             pts = [ensure_sentence_end(one)]
     if not pts:
-        pts = ["（原文要點不足）"]
-    elif len(pts) < min_points:
-        # 明確標示，不以空泛句灌水
-        last = pts[-1].rstrip("。")
-        if "（原文要點不足）" not in last:
-            pts[-1] = ensure_sentence_end(last + "（原文要點不足）")
-    return pts
+        raw = str(text or source or "").strip()
+        if raw:
+            pts = [ensure_sentence_end(raw[:120])]
+    # 原文真的過短時寧可少點，也不輸出「（原文要點不足）」佔位句
+    return [p for p in (_strip_point_placeholder(x) for x in pts) if p]
 
 
 def _fit_point_len(p, max_len=88):
@@ -1428,13 +1476,15 @@ def _fit_point_len(p, max_len=88):
 
 def ensure_points_range(out, source, keywords=None, min_points=3,
                         max_points=5, fill_from_source=True):
-    """LLM/規則式共用：要點整理成 3–5 點；不足明標、過多截到 5 點。"""
+    """LLM/規則式共用：要點整理成 3–5 點；不足改用規則式摘錄並標記。"""
     if out is None:
         out = {}
     pts = []
     for p in out.get("points") or []:
-        t = _strip_time_prefix(p)
+        t = _strip_time_prefix(_strip_point_placeholder(p))
         if not t:
+            continue
+        if "（原文要點不足）" in t:
             continue
         if not any(re.sub(r"\W", "", t) == re.sub(r"\W", "", x)
                    or t in x for x in pts):
@@ -1443,40 +1493,42 @@ def ensure_points_range(out, source, keywords=None, min_points=3,
     pts = [q for q in (_fit_point_len(x) for x in pts) if q]
     if len(pts) > max_points:
         pts = pts[:max_points]
-    # 少於 3 點：只有規則式才可由原文補完整句；LLM 不得用原始 ASR 補滿
-    if fill_from_source and len(pts) < max_points and source:
+    # 少於 3 點（或原本只有佔位句）：改用規則式摘錄補齊並標記
+    if len(pts) < min_points:
+        rule_pts = rule_points(source or "", keywords, source=source or "",
+                               min_points=min_points, max_points=max_points)
+        rule_pts = [q for q in (_fit_point_len(x) for x in rule_pts) if q]
+        # 有焦點關鍵詞時優先取含關鍵詞的規則摘錄句，避免把同回合無關
+        # 前文（例如測試的前一段）補進卡片；若規則句完全不含關鍵詞才全取。
+        kws = [str(k).strip() for k in (keywords or []) if str(k).strip()]
+        if kws and rule_pts:
+            kw_pts = [u for u in rule_pts if any(k in u for k in kws)]
+            if kw_pts:
+                rule_pts = kw_pts
+        before = len(pts)
         rendered = re.sub(r"\W", "", " ".join(pts))
-        units = _source_units(source)
-        ranked = sorted(enumerate(units),
-                        key=lambda p: (-_score_unit(p[1], keywords), p[0]))
-        kws = [str(k) for k in (keywords or []) if str(k).strip()]
-        for allow_official in (False, True):
-            for _i, u in ranked:
-                if len(pts) >= max_points:
-                    break
-                if not allow_official and _OFFICIAL_CUE_RE.search(u):
-                    continue
-                if kws and not any(k in u for k in kws):
-                    continue
-                key = re.sub(r"\W", "", u)
-                if not key or key in rendered or key in re.sub(
-                        r"\W", "", " ".join(pts)):
-                    continue
-                # 不加入已有句子的重複片段
-                if any(key in re.sub(r"\W", "", p) or
-                       re.sub(r"\W", "", p) in key for p in pts):
-                    continue
-                pts.append(ensure_sentence_end(u))
-                rendered += key
-            if len(pts) >= min_points:
+        for u in rule_pts:
+            if len(pts) >= max_points:
                 break
-    if not pts:
-        pts = ["（原文要點不足）"]
-    elif len(pts) < min_points:
-        if not any("（原文要點不足）" in str(x) for x in pts):
-            pts.append("（原文要點不足）")
-        out["points_note"] = "原文要點不足"
-    out["points"] = pts
+            key = re.sub(r"\W", "", u)
+            if not key or key in rendered:
+                continue
+            if any(key in re.sub(r"\W", "", p) or
+                   re.sub(r"\W", "", p) in key for p in pts):
+                continue
+            pts.append(ensure_sentence_end(u))
+            rendered += key
+        if len(pts) > before or before == 0:
+            out["rule_excerpt"] = True
+            out["points_note"] = "（規則式摘錄）"
+    if not pts and str(source or "").strip():
+        one = _strip_point_placeholder(str(source).strip()[:120])
+        if one:
+            pts = [ensure_sentence_end(one)]
+            out["rule_excerpt"] = True
+            out["points_note"] = "（規則式摘錄）"
+    out["points"] = [p for p in (_strip_point_placeholder(x) for x in pts)
+                     if p]
     return out
 
 
@@ -1674,7 +1726,7 @@ def render_text(s):
             lines.append(head.rstrip())
             lines += ["  - " + ensure_sentence_end(p)
                       for p in r.get("points", [])]
-    if s.get("fallback"):
+    if s.get("fallback") or s.get("rule_excerpt"):
         lines.append("（規則式摘錄）")
     return "\n".join(lines)
 
@@ -1695,7 +1747,7 @@ def render_flex_body(s):
             contents.append(bullet(head.rstrip(), bold=True))
             contents += [bullet(ensure_sentence_end(p), indent=True)
                          for p in r.get("points", [])]
-    if s.get("fallback"):
+    if s.get("fallback") or s.get("rule_excerpt"):
         contents.append({"type": "text", "text": "（規則式摘錄）", "size": "xs", "color": "#999999"})
     return contents
 
@@ -1718,6 +1770,7 @@ def render_sections(s):
         })
     return {"points": points, "responders": responders,
             "fallback": bool(s.get("fallback")),
+            "rule_excerpt": bool(s.get("rule_excerpt")),
             "source_label": s.get("source_label") or (
                 "規則式" if s.get("fallback") else "LLM"),
             "fallback_reason": s.get("fallback_reason") or "",
@@ -1733,7 +1786,7 @@ def render_markdown(s, heading="- "):
         for r in sec["responders"]:
             lines.append(heading + r["head"])
             lines += [heading + "  - " + p for p in r["points"]]
-    if sec["fallback"]:
+    if sec["fallback"] or sec.get("rule_excerpt"):
         lines.append(heading + "（規則式摘錄）")
     return lines
 

@@ -528,6 +528,29 @@ def _looks_substantive_turn(text: str) -> bool:
     return len(t) >= 40
 
 
+_REPORT_START_RE = re.compile(
+    r"(?:請|有請|邀請|麻煩)[^。；！？\n]{0,30}"
+    r"(?:部長|署長|主委|主任委員|副主委|局長|處長|司長|院長|副署長|副部長)"
+    r"[^。；！？\n]{0,20}(?:報告|業務報告|施政報告|專案報告|預算報告)"
+    r"|(?:現在|接下來|首先|本日會議|本次會議)[^。；！？\n]{0,20}"
+    r"(?:業務報告|施政報告|專案報告|預算報告)"
+    r"|進行[^。；！？\n]{0,24}(?:業務報告|施政報告|專案報告)")
+_REPORT_END_RE = re.compile(
+    r"進行[詢巡質]答|開始[詢巡質]答|(?:現在|接下來|首先)[^。；！？\n]{0,16}"
+    r"請[^。；！？\n]{0,10}(?:委員|召委)[^。；！？\n]{0,8}"
+    r"(?:發言|質詢|詢答|諮詢)")
+
+
+def _looks_report_start(text: str) -> bool:
+    """主席請官員業務／施政／預算報告 → 進入報告階段（不得產質詢卡）。"""
+    return bool(_REPORT_START_RE.search(text or ""))
+
+
+def _looks_report_end(text: str) -> bool:
+    """主席宣布開始詢答或請委員發言 → 結束報告階段。"""
+    return bool(_REPORT_END_RE.search(text or ""))
+
+
 def run_pipeline(
     chunks: Iterator[np.ndarray],
     *,
@@ -575,6 +598,7 @@ def run_pipeline(
     pending: dict | None = None
     active_turn: dict | None = None
     turn_pending: list[dict] = []
+    report_phase = False
     next_ivod_poll = 0.0
     timing_mode = ("replay_compressed" if replay_segments is not None
                    else "live")
@@ -820,7 +844,7 @@ def run_pipeline(
                 store.update_committee_turn(tid, reason=reason)
 
     def handle(segment: Segment) -> None:
-        nonlocal previous_text, pending, active_turn, turn_pending
+        nonlocal previous_text, pending, active_turn, turn_pending, report_phase
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
         poll_ivod(segment.start)
@@ -858,6 +882,22 @@ def run_pipeline(
         role = classify_role(voice_member, roster,
                              is_chair_turn=is_chair_turn,
                              is_official_turn=is_official_turn)
+        # 報告階段（業務／施政／預算報告）：主席請官員報告後，主席宣布
+        # 詢答或請委員發言前，一律不得產質詢卡（009 陳金德報告段誤產卡）。
+        if (text and _looks_report_start(text)
+                and (role in ("chair", "official")
+                     or is_chair_turn or is_official_turn
+                     or voice_member == chair_name)):
+            if not report_phase:
+                flush_turn()
+                turn_pending = []
+            report_phase = True
+        elif text and report_phase and _looks_report_end(text):
+            report_phase = False
+            flush_turn()
+            turn_pending = []
+        if report_phase:
+            role = "report"
         fields["screen_note"] = ""
         evidence = {}
         # 影像姓名條與唱名仲裁（identity 內部已走姓名條 60 秒一致優先；
@@ -1096,15 +1136,17 @@ def run_pipeline(
             with timing.measure("segment_process", start_sec=segment.start):
                 handle(segment)
     flush_turn()
-    # 006：跨卡數字矛盾比對（同會議、同主題關鍵詞、同數字、方向詞相反）
+    # 006/010：跨卡數字矛盾比對（方向相反＋同主題不同數字）
     try:
         from .residual_checks import (cross_card_annotations,
                                       detect_cross_card_contradictions)
         card_rows = store.conn.execute(
-            "SELECT id, member, keywords, points, responders FROM alerts"
-            " WHERE session_id = ? ORDER BY start_sec", (session_id,)).fetchall()
+            "SELECT id, member, keywords, points, responders, summary"
+            " FROM alerts WHERE session_id = ? ORDER BY start_sec",
+            (session_id,)).fetchall()
         cards = [{"id": r[0], "case": "headline", "member": r[1],
-                  "keywords": r[2], "points": r[3], "responders": r[4]}
+                  "keywords": r[2], "points": r[3], "responders": r[4],
+                  "summary": r[5]}
                  for r in card_rows]
         findings = detect_cross_card_contradictions(cards)
         for card_id, notes in cross_card_annotations(findings).items():

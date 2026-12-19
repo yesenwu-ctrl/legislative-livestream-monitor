@@ -123,8 +123,10 @@ def _confirmed(signals, side, t):
 
 
 def _smoothed(signals, side, t):
+    # 只取 60 秒窗內最近 5 個成功讀值；不可用數分鐘前的舊命中補位
+    # （009 事故：t=825 的單格「陳雪生」被帶到 t=1245 補成假卡）。
     recent = [getattr(s, side) for s in signals
-              if getattr(s, side) and s.t <= t][-5:]
+              if getattr(s, side) and t - CONFIRM_WINDOW < s.t <= t][-5:]
     if not recent:
         return ""
     return Counter(recent).most_common(1)[0][0]
@@ -423,6 +425,12 @@ class NameStripTracker:
         if self._thread is not None:
             self._thread.join(timeout=5)
             self._thread = None
+
+    def hit_count(self, t, side="left"):
+        """60 秒窗內該側成功命中格數（供短暫命中門檻稽核）。"""
+        return sum(1 for s in self.signals
+                   if getattr(s, side)
+                   and t - CONFIRM_WINDOW < s.t <= t)
 
     def pair_at(self, t):
         return (_smoothed(self.signals, "left", t),

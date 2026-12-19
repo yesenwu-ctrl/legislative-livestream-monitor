@@ -60,6 +60,52 @@ class CrossCardContradictionTests(unittest.TestCase):
         ]
         self.assertEqual(detect_cross_card_contradictions(cards), [])
 
+    def test_same_topic_different_numbers_790_vs_480_flagged(self):
+        cards = [
+            {"id": 7, "case": "headline", "member": "賴士葆",
+             "keywords": ["數發部", "資通安全署", "91APP"],
+             "summary": "委員聚焦 91APP 遭駭露790萬筆資料一事。",
+             "points": ["委員追問掃描需時多久。"],
+             "responders": []},
+            {"id": 8, "case": "headline", "member": "黃健豪",
+             "keywords": ["數發部", "91APP"],
+             "summary": "委員質疑 91APP 外洩事件。",
+             "points": ["以 91APP 為例，該平臺會員數達 480 萬人。"],
+             "responders": []},
+        ]
+        findings = detect_cross_card_contradictions(cards)
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual(f["kind"], "different_number")
+        self.assertEqual({f["card_a_id"], f["card_b_id"]}, {7, 8})
+        self.assertEqual(f["status"], "跨卡矛盾待核對")
+        self.assertIn("790萬", f["number_a"] if f["card_a_id"] == 7
+                      else f["number_b"])
+        self.assertIn("480萬", f["number_a"] if f["card_a_id"] == 8
+                      else f["number_b"])
+        ann = cross_card_annotations(findings)
+        self.assertIn("跨卡矛盾待核對", ann[7][0])
+        self.assertIn("790萬", ann[7][0])
+        self.assertIn("480萬", ann[7][0])
+        self.assertIn("#8", ann[7][0])
+
+    def test_different_numbers_unrelated_topic_or_agency_only_not_flagged(self):
+        cards = [
+            {"id": 1, "case": "headline", "member": "甲",
+             "keywords": ["數發部"], "summary": "91APP 有790萬筆。",
+             "points": [], "responders": []},
+            {"id": 2, "case": "headline", "member": "乙",
+             "keywords": ["數發部"], "summary": "另一案480萬人。",
+             "points": [], "responders": []},
+            {"id": 3, "case": "headline", "member": "丙",
+             "keywords": ["91APP"], "summary": "91APP 有790萬筆。",
+             "points": [], "responders": []},
+            {"id": 4, "case": "headline", "member": "丁",
+             "keywords": ["電子商務"], "summary": "91APP 有480萬人。",
+             "points": [], "responders": []},
+        ]
+        self.assertEqual(detect_cross_card_contradictions(cards), [])
+
     def test_extract_claims_pairs_direction_with_number(self):
         claims = extract_direction_number_claims("每人最低500元、最高2億元。")
         by_num = {c["number"]: c for c in claims}
