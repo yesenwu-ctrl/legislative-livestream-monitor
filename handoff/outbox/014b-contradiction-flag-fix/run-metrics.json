@@ -1,0 +1,197 @@
+{
+  "task": "014b-contradiction-flag-fix",
+  "main_commit_before_merge": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "base_014_code": "5fb722230a67d3bfb2ee0a33c847d1dd3826d724",
+  "code_commit": "9a0f32d49213beb910a3e198f198718584f45a0f",
+  "task_start_ms": 1797664775791,
+  "task_started_at": "2026-12-19T15:19:35.791+08:00",
+  "regression_start_ms": 1797665882607,
+  "regression_started_at": "2026-12-19T15:38:02.607+08:00",
+  "regression_end_ms": 1797666011181,
+  "regression_ended_at": "2026-12-19T15:40:11.181+08:00",
+  "regression_duration_ms": 128574,
+  "tests": {
+    "start_ms": 1797666029874,
+    "end_ms": 1797666103406,
+    "duration_ms": 73532
+  },
+  "settings": {
+    "source_db": "data/db/1118-full2.db 651 segments replay",
+    "structured": true,
+    "punctuate": false,
+    "llm": "Gemini 429 -> Ollama qwen3.5:9b-mlx",
+    "screen_samples": 2871,
+    "screen_calibrated": true,
+    "ivod_enabled": false,
+    "chair": "林俊憲",
+    "official": "林宜敬 部長",
+    "qwen4_used": false,
+    "blindtest_rerun": false
+  },
+  "metrics": {
+    "case": "1118-production",
+    "run_start_ms": 1797665882607,
+    "run_end_ms": 1797666011181,
+    "segments": 651,
+    "unidentified": 32,
+    "unidentified_rate": 0.0492,
+    "turns": 15,
+    "member_turns": 13,
+    "carded_turns": 9,
+    "alerts": 9,
+    "members_with_cards": 9,
+    "one_card_per_member_rate": 1.0,
+    "card_counts": {
+      "萬美玲": 1,
+      "洪孟楷": 1,
+      "林俊憲": 1,
+      "許智傑": 1,
+      "邱若華": 1,
+      "賴士葆": 1,
+      "黃健豪": 1,
+      "李昆澤": 1,
+      "王安祥": 1
+    },
+    "points_dist": {
+      "3": 3,
+      "4": 2,
+      "5": 4
+    },
+    "elapsed": 128.575,
+    "structured": true,
+    "strip_samples": 2871,
+    "strip_cache_hits": 2871,
+    "strip_left_hits": 546,
+    "strip_right_hits": 546,
+    "strip_wall_hits": 976,
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "stats": {
+      "segments": 651,
+      "alerts": 9,
+      "turns": 15,
+      "suppressed": 29,
+      "merged_cards": 0,
+      "turns_reconciled": 0
+    }
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1990,
+      "complete": 1990,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797665883028,
+      "last_end_ms": 1797666011173,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    },
+    "timing-91app.csv": {
+      "rows": 134,
+      "complete": 134,
+      "rate": 1.0,
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797665840939,
+      "last_end_ms": 1797665873463,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    }
+  },
+  "app91": {
+    "start_ms": 1797665840938,
+    "end_ms": 1797665873466,
+    "duration_ms": 32528,
+    "alerts": 1,
+    "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+    "points": 4,
+    "responders": 2,
+    "fact_checks": {
+      "91APP": [
+        true,
+        true
+      ],
+      "1329": [
+        true,
+        true
+      ],
+      "480萬": [
+        true,
+        true
+      ],
+      "280萬": [
+        true,
+        true
+      ],
+      "10月16日": [
+        true,
+        true
+      ],
+      "林宜敬": [
+        true,
+        false
+      ],
+      "黃雅萍": [
+        true,
+        false
+      ]
+    },
+    "numeric_missing": [],
+    "diff_count": 0,
+    "baseline_missing": []
+  },
+  "cross_card": {
+    "rows": 2,
+    "flagged_cards": 2,
+    "flags": [
+      [
+        6,
+        "賴士葆",
+        "跨卡矛盾待核對（同主題不同數字）：與 #7 黃健豪「委員詢問現行資安個資外洩法規處罰金額上限1500萬元是否足以嚇阻企業，並指出91APP會員達480萬人已屬重大情節。」數字不一致（790萬筆 vs 480萬人；共同關鍵詞 91app）"
+      ],
+      [
+        7,
+        "黃健豪",
+        "跨卡矛盾待核對（同主題不同數字）：與 #6 賴士葆「事件總共揭露 790 萬筆個人資料，每筆資料開價低於臺幣一圓，僅需約三千美元即可購入全部資料。」數字不一致（480萬人 vs 790萬筆；共同關鍵詞 91app）"
+      ]
+    ]
+  }
+}
