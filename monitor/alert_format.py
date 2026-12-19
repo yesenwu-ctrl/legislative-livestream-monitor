@@ -17,6 +17,12 @@ _last_ollama_fail = ""
 _POINT_PLACEHOLDER_RE = re.compile(r"[（(]原文要點不足[）)]")
 _NO_PRIMARY_RESPONSE = "主要受質詢人未回應"
 _OLD_NO_PRIMARY_RESPONSE = "（本輪無主要受質詢人回應句）"
+_STRUCTURE_DUMP_RE = re.compile(r"^\s*[\{\[]\s*['\"]role['\"]\s*:")
+
+
+def _is_structure_dump_point(text) -> bool:
+    """LLM 誤把 responder dict 當成一個 point 字串回傳時視為無效回應句。"""
+    return bool(_STRUCTURE_DUMP_RE.search(str(text or "")))
 
 
 def _strip_point_placeholder(text) -> str:
@@ -32,13 +38,16 @@ def _sanitize_point_placeholders(out: dict) -> dict:
         return out
     pts = []
     for p in out.get("points") or []:
+        if _is_structure_dump_point(p):
+            continue
         t = _strip_point_placeholder(p)
         if t:
             pts.append(t)
     out["points"] = pts
     for r in out.get("responders") or []:
         r["points"] = [t for t in (_strip_point_placeholder(p)
-                                   for p in (r.get("points") or [])) if t]
+                                   for p in (r.get("points") or [])
+                                   if not _is_structure_dump_point(p)) if t]
         if r.get("note"):
             r["note"] = _POINT_PLACEHOLDER_RE.sub("", str(r["note"])).strip()
     if out.get("summary"):
@@ -953,7 +962,7 @@ def clean_response_points(out, questioner="", chair="", source="",
     allow_eng = any(any(t in k for t in eng_terms) for k in kws)
     def keep_point(p, is_response=False):
         t = re.sub(r"\s+", " ", _strip_time_prefix(str(p or ""))).strip()
-        if len(t) < 4:
+        if len(t) < 4 or _is_structure_dump_point(t):
             return False
         if re.fullmatch(r"[（(]?本輪無[^）)]*[）)]?", t):
             return True

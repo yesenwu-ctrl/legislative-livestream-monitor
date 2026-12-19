@@ -182,6 +182,27 @@ class RoleReversalGuardTests(unittest.TestCase):
         self.assertTrue(any(x["role"] == "輔助" and x["name"] == "黃雅萍"
                             for x in out["responders"]))
 
+    def test_structure_dump_as_primary_response_becomes_explicit_no_response(self):
+        out = {"points": ["委員要求說明掃描時程", "委員追問補救方式",
+                          "委員要求提供防護軟體"],
+               "responders": [
+                   {"role": "主要", "name": "林宜敬", "title": "部長",
+                    "note": "",
+                    "points": ["{'role': '輔助', 'name': '王誠明', 'points': []}。"]},
+                   {"role": "輔助", "name": "黃雅萍", "title": "副署長",
+                    "note": "01:49:43 原文「請副署長」（規則式）",
+                    "points": []},
+               ]}
+        r = _roster()
+        guard_role_reversal(out, "請部長說明，請署長補充",
+                            officials=r.officials, roster=r,
+                            questioner="邱若華", chair="林俊憲",
+                            primary_official="林宜敬 部長")
+        self.assertEqual(out["responders"][0]["points"],
+                         ["主要受質詢人未回應"])
+        self.assertTrue(any(x["role"] == "輔助" and x["name"] == "黃雅萍"
+                            for x in out["responders"]))
+
     def test_placeholder_points_replaced_by_rule_excerpt_marked(self):
         out = {"points": ["委員指出電子商務退訂困難，業者仍自動扣款。",
                           "（原文要點不足）"],
