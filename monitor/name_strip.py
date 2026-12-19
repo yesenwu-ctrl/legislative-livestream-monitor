@@ -427,26 +427,38 @@ class NameStripTracker:
             self._thread = None
 
     def hit_count(self, t, side="left"):
-        """60 秒窗內該側成功命中格數（供短暫命中門檻稽核）。"""
+        """60 秒窗內該側成功命中格數（供短暫命中門檻稽核）。
+
+        t 為音訊時間座標；signals 存影像座標，查詢前統一換算。
+        """
+        yt_t = self.aligner.to_yt(t)
         return sum(1 for s in self.signals
                    if getattr(s, side)
-                   and t - CONFIRM_WINDOW < s.t <= t)
+                   and yt_t - CONFIRM_WINDOW < s.t <= yt_t)
 
     def name_count(self, t, name, side="left"):
-        """60 秒窗內同一姓名成功命中格數（短暫多格一致補位用）。"""
+        """60 秒窗內同一姓名成功命中格數（短暫多格一致補位用）。
+
+        t 為音訊時間座標；signals 存影像座標，查詢前統一換算。
+        """
         if not name:
             return 0
+        yt_t = self.aligner.to_yt(t)
         return sum(1 for s in self.signals
                    if getattr(s, side) == name
-                   and t - CONFIRM_WINDOW < s.t <= t)
+                   and yt_t - CONFIRM_WINDOW < s.t <= yt_t)
+
+    def _pair_at_yt(self, yt_t):
+        return (_smoothed(self.signals, "left", yt_t),
+                _smoothed(self.signals, "right", yt_t),
+                _confirmed(self.signals, "left", yt_t),
+                _confirmed(self.signals, "right", yt_t))
 
     def pair_at(self, t):
-        return (_smoothed(self.signals, "left", t),
-                _smoothed(self.signals, "right", t),
-                _confirmed(self.signals, "left", t),
-                _confirmed(self.signals, "right", t))
+        """t 為音訊時間座標；查詢前換算成影像座標再讀 signals。"""
+        return self._pair_at_yt(self.aligner.to_yt(t))
 
-    def boundary_near(self, t):
+    def _boundary_near_yt(self, yt_t):
         changes = []
         prev = ""
         for s in self.signals:
@@ -454,13 +466,17 @@ class NameStripTracker:
                 changes.append(s.t)
             if s.left:
                 prev = s.left
-        return any(abs(t - c) <= BOUNDARY_GUARD for c in changes)
+        return any(abs(yt_t - c) <= BOUNDARY_GUARD for c in changes)
+
+    def boundary_near(self, t):
+        """t 為音訊時間座標；交界保護帶以影像座標訊號判定。"""
+        return self._boundary_near_yt(self.aligner.to_yt(t))
 
     def arbitrate_at(self, t, voice_member, text=""):
         self._ensure_calibrated(t)
         yt_t = self.aligner.to_yt(t)
         self.sample(yt_t)
-        questioner, respondent, conf_q, _conf_r = self.pair_at(yt_t)
+        questioner, respondent, conf_q, _conf_r = self._pair_at_yt(yt_t)
         notes = []
         if respondent:
             notes.append(f"姓名條備詢者：{respondent}")
@@ -468,7 +484,7 @@ class NameStripTracker:
             member, note = arbitrate(voice_member, questioner, "")
             notes.append("牆鐘未對齊，姓名條僅作整輪佐證")
             return member, "；".join(x for x in [note, *notes] if x)
-        if self.boundary_near(yt_t):
+        if self._boundary_near_yt(yt_t):
             notes.append("輪次交界保護帶，不做逐段歸屬修正")
             return voice_member, "；".join(notes)
         member, note = arbitrate(voice_member, questioner, conf_q)
