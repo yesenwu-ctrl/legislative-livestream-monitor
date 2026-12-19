@@ -142,10 +142,72 @@ def extract_direction_number_claims(text: str) -> list[dict]:
 
 _QUANT_MEASURES = ("元", "人", "筆", "件", "家", "個", "案", "次", "項",
                    "名", "台", "輛", "品牌", "席", "張", "份")
+_CN_NUM_CHARS = "零〇一二兩三四五六七八九十百千萬億"
+_CN_NUM_TOKEN = rf"[{_CN_NUM_CHARS}]+(?:[餘多][{_CN_NUM_CHARS}]*)*"
 _QUANT_RE = re.compile(
-    r"(?<![A-Za-z0-9.,])(\d[\d,]*(?:\.\d+)?)\s*"
-    r"(?:(萬|億)\s*)?(?:(%|％)\s*)?"
-    r"(" + "|".join(_QUANT_MEASURES) + r")?")
+    r"(?<![A-Za-z0-9.," + _CN_NUM_CHARS + r"餘多數幾])"
+    r"(?P<num>\d[\d,]*(?:\.\d+)?|" + _CN_NUM_TOKEN + r")\s*"
+    r"(?:(?P<scale>萬|億)\s*)?(?:(?P<percent>%|％)\s*)?"
+    r"(?P<measure>" + "|".join(_QUANT_MEASURES) + r")?")
+_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3,
+              "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_SMALL_UNITS = {"十": 10, "百": 100, "千": 1000}
+
+
+def _cn_number_value(token: str):
+    """中文數字轉阿拉伯數值（支援十／百／千／萬／億與「餘／多」概數）。"""
+    s = str(token or "")
+    for approx in ("餘", "多"):
+        s = s.replace(approx, "")
+    if not s:
+        return None
+    total = 0
+    section = 0
+    number = 0
+    for ch in s:
+        if ch in _CN_DIGITS:
+            number = _CN_DIGITS[ch]
+        elif ch in _CN_SMALL_UNITS:
+            unit = _CN_SMALL_UNITS[ch]
+            if number == 0:
+                number = 1
+            section += number * unit
+            number = 0
+        elif ch == "萬":
+            section = section + number
+            if section == 0:
+                section = 1
+            total += section * 10000
+            section = 0
+            number = 0
+        elif ch == "億":
+            section = section + number
+            if section == 0:
+                section = 1
+            total = (total + section) * 100000000
+            section = 0
+            number = 0
+        else:
+            return None
+    return total + section + number
+
+
+def _cn_claim_parts(token: str, value):
+    """回傳 (number, scale)：例「七百九十餘萬」→ ("790", "萬")。"""
+    scale = ""
+    if "億" in token and value >= 100000000:
+        scale = "億"
+        coef = value / 100000000
+    elif "萬" in token:
+        scale = "萬"
+        coef = value / 10000
+    else:
+        coef = float(value)
+    if abs(coef - round(coef)) < 1e-9:
+        number = str(int(round(coef)))
+    else:
+        number = ("%.6f" % coef).rstrip("0").rstrip(".")
+    return number, scale
 # 機關／程序泛用詞：不得只靠這些字就把不同卡的不同數字當同主題矛盾
 _GENERIC_TOPIC_KEYWORDS = {
     "數位發展部", "數位部", "數發部", "數位產業署", "數產署", "資通安全署",
@@ -174,21 +236,37 @@ def _claim_display(number: str, scale: str, percent: str,
 
 _CLAUSE_REF_RE = re.compile(
     r"^\s*(?:該|此|其|這|上述|前述|前揭|其中|同樣|平臺|平台|會員|消費者|用戶)")
+_TOPIC_SEP_RE = re.compile(
+    r"以及|還有|另有|加上|再者|及|與|和|、|另|[，,；;]")
+
+
+def _topic_clauses(sentence: str):
+    """把句子切成主題子句：標點與並列連接詞（及／與／和／、…）皆視為
+    另一主體起點，避免同子句後段他案數字繼承前段主題關鍵詞。"""
+    out, last = [], 0
+    for m in _TOPIC_SEP_RE.finditer(sentence):
+        if m.start() > last:
+            out.append((last, m.start(), sentence[last:m.start()]))
+        last = m.end()
+    if last < len(sentence):
+        out.append((last, len(sentence), sentence[last:]))
+    return out
 
 
 def _specific_topic_keywords(card: dict, sentence: str,
                              num_start: int = 0) -> set[str]:
     """卡片的具體主題關鍵詞中，實際與該數字同子句者（避免泛機關詞與
-    同句他案數字誤配，例：91APP 480萬會員，易遊網約70萬人）。"""
-    clauses = list(re.finditer(r"[^，,；;]+", sentence))
+    同句他案數字誤配，例：91APP 480萬會員及易遊網70萬人）。"""
+    clauses = _topic_clauses(sentence)
     if not clauses:
         return set()
     ci = 0
-    for i, cm in enumerate(clauses):
-        if cm.start() <= num_start <= cm.end():
+    for i, (s, e, _txt) in enumerate(clauses):
+        if s <= num_start < e or (num_start == len(sentence)
+                                  and e == len(sentence)):
             ci = i
             break
-    cur = clauses[ci].group(0)
+    cs, _ce, cur = clauses[ci]
     kws = list(_keywords_of(card))
 
     def in_text(k, text):
@@ -200,9 +278,9 @@ def _specific_topic_keywords(card: dict, sentence: str,
     # 逗號後以「該平臺…」等指代延續時，可沿用前一子句的主題關鍵詞；
     # 但若新子句開頭是另一具名對象（例：易遊網），不得繼承。
     if not out and ci > 0:
-        prefix = cur[:max(0, num_start - clauses[ci].start())]
+        prefix = cur[:max(0, num_start - cs)]
         if _CLAUSE_REF_RE.match(prefix):
-            prev = clauses[ci - 1].group(0)
+            prev = clauses[ci - 1][2]
             out = {k for k in kws if k and k not in _GENERIC_TOPIC_KEYWORDS
                    and len(k) >= 2 and in_text(k, prev)}
     return out
@@ -217,12 +295,27 @@ def extract_numeric_claims(card: dict, text: str,
     for sent_m in re.finditer(r"[^。！？!?\n]+[。！？!?]?", raw):
         sent = sent_m.group(0)
         for m in _QUANT_RE.finditer(sent):
-            number_raw = _norm_number(m.group(1))
-            scale = m.group(2) or ""
-            percent = m.group(3) or ""
+            num_token = m.group("num")
+            scale = m.group("scale") or ""
+            percent = m.group("percent") or ""
             if percent == "％":
                 percent = "%"
-            measure = m.group(4) or ""
+            measure = m.group("measure") or ""
+            if num_token and num_token[0] in _CN_NUM_CHARS:
+                value = _cn_number_value(num_token)
+                if value is None:
+                    continue
+                number_raw, cn_scale = _cn_claim_parts(num_token, value)
+                scale = scale or cn_scale
+                # 單一中文數字（一／二／三…）若無數級或百分比，易與「一案」
+                # 等一般詞混淆；中文數只收十以上或概數／量級寫法。
+                pure = "".join(ch for ch in num_token if ch not in "餘多")
+                if (len(pure) == 1 and pure in "零〇一二兩三四五六七八九"
+                        and not (scale or percent)):
+                    continue
+            else:
+                number_raw = _norm_number(num_token)
+                scale = scale or ""
             # 排除日期／時間量詞（月日年天週）與無單位純數字（除非有量級）
             if not (scale or percent or measure):
                 continue

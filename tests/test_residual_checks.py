@@ -3,6 +3,7 @@ import unittest
 from monitor.residual_checks import (cross_card_annotations,
                                      detect_cross_card_contradictions,
                                      extract_direction_number_claims,
+                                     extract_numeric_claims,
                                      find_chair_rollcall,
                                      format_attribution_basis,
                                      validate_attribution_basis)
@@ -130,6 +131,50 @@ class CrossCardContradictionTests(unittest.TestCase):
              "points": [], "responders": []},
         ]
         self.assertEqual(detect_cross_card_contradictions(cards), [])
+
+    def test_chinese_numeral_summary_and_conjunction_scoped_entities(self):
+        # 014 回歸案例：790 只以中文數字出現在 #6 摘要，且 #7 同一句並列
+        # 91APP 480 萬與易遊網 70 萬；只應配對 790 萬筆 vs 480 萬。
+        cards = [
+            {"id": 6, "case": "headline", "member": "賴士葆",
+             "keywords": ["數發部", "資通安全署", "91APP"],
+             "summary": "委員關注 91APP 遭中國 AI 工具攻擊導致"
+                        "七百九十餘萬筆資料外洩事件。",
+             "points": ["委員要求說明具體時程。"],
+             "responders": []},
+            {"id": 7, "case": "headline", "member": "黃健豪",
+             "keywords": ["數發部", "91APP"],
+             "summary": "委員關切罰則上限過低。",
+             "points": ["委員指出近期發生 91APP 外洩事件影響約 480 萬會員"
+                        "及易遊網 70 萬人，質疑罰則上限 1500 萬過低。"],
+             "responders": []},
+        ]
+        findings = detect_cross_card_contradictions(cards)
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual({f["card_a_id"], f["card_b_id"]}, {6, 7})
+        nums = {f["number_a"], f["number_b"]}
+        self.assertEqual(nums, {"790萬筆", "480萬"})
+        self.assertNotIn("70萬", nums)
+
+    def test_chinese_numeric_claim_parsing_generic(self):
+        card = {"id": 1, "keywords": ["91APP"], "summary": "", "points": [],
+                "responders": []}
+        by_text = {}
+        for text in ("七百九十餘萬筆資料外洩",
+                     "約一千五百萬金額",
+                     "影響兩百八十餘萬會員",
+                     "本案一案處理"):
+            by_text[text] = extract_numeric_claims(card, text)
+        d = {c["display"]: c for c in by_text["七百九十餘萬筆資料外洩"]}
+        self.assertIn("790萬筆", d)
+        self.assertEqual(d["790萬筆"]["number"], "790")
+        self.assertEqual(d["790萬筆"]["scale"], "萬")
+        self.assertIn("1500萬", {c["display"]
+                              for c in by_text["約一千五百萬金額"]})
+        self.assertIn("280萬", {c["display"]
+                             for c in by_text["影響兩百八十餘萬會員"]})
+        self.assertEqual(by_text["本案一案處理"], [])
 
     def test_extract_claims_pairs_direction_with_number(self):
         claims = extract_direction_number_claims("每人最低500元、最高2億元。")
