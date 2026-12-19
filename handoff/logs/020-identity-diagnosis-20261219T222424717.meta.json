@@ -1,0 +1,34 @@
+{
+  "task": "020-identity-diagnosis",
+  "status": "待評分",
+  "start": "2026-12-19T22:24:24.717+08:00",
+  "end": "2026-12-19T22:37:56.633+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 43,
+  "cost_usd": 0.16588,
+  "duration_sec": 808.714,
+  "main_sha_before": "e2a306bf29f38803d121fbcdfcc888c6ab9f827d",
+  "main_sha_after": "e2a306bf29f38803d121fbcdfcc888c6ab9f827d",
+  "main_changed": false,
+  "merge_approved": false,
+  "cleaned_processes": [],
+  "cleaned_processes_final": [],
+  "worktree": "/Users/wusen/agent-bridge/worktrees/020-identity-diagnosis",
+  "task_branch": "handoff-task/020-identity-diagnosis",
+  "outbox_files": [
+    "020-identity-diagnosis/report.md"
+  ],
+  "json_logs": [
+    "handoff/logs/020-identity-diagnosis-20261219T222424717-pi-events-attempt1.jsonl",
+    "handoff/logs/020-identity-diagnosis-20261219T222424717-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
