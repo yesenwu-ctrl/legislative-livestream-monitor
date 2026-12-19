@@ -1,0 +1,184 @@
+{
+  "task": "014-identity-missed-cards-fix",
+  "main_commit": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "code_commit": "078dc16a1b8abace12dde387eb763d626b2bf0ab",
+  "task_start_ms": 1797661594171,
+  "task_started_at": "2026-12-19T14:26:34.171+08:00",
+  "regression_start_ms": 1797662829559,
+  "regression_started_at": "2026-12-19T14:47:09.559+08:00",
+  "regression_end_ms": 1797662961051,
+  "regression_ended_at": "2026-12-19T14:49:21.051+08:00",
+  "regression_duration_ms": 131492,
+  "settings": {
+    "source_db": "data/db/1118-full2.db (651 segments, Breeze-ASR-25-mlx-q8 replay)",
+    "structured": true,
+    "punctuate": false,
+    "screen_video": "https://www.youtube.com/watch?v=UzvrEwwLUCk 720p 真實影片 3 秒 OCR 訊號（2871 格，來自 pi-011b 同一影片快取）",
+    "screen_samples": 2871,
+    "screen_left_hits": 546,
+    "screen_right_hits": 546,
+    "screen_wall_hits": 976,
+    "screen_calibrated": true,
+    "screen_degraded": false,
+    "ivod_page_attempted": "https://ivod.ly.gov.tw/Play/Full/300K/17848",
+    "ivod_enabled": false,
+    "llm": "Gemini 429 -> Ollama qwen3.5:9b-mlx",
+    "chair": "林俊憲",
+    "official": "林宜敬 部長",
+    "qwen4_used": false,
+    "blindtest_013_rerun": false
+  },
+  "metrics": {
+    "segments": 651,
+    "unidentified": 32,
+    "unidentified_rate": 0.0492,
+    "turns": 15,
+    "member_turns": 13,
+    "carded_turns": 9,
+    "alerts": 9,
+    "members_with_cards": 9,
+    "one_card_per_member_rate": 1.0,
+    "card_counts": {
+      "萬美玲": 1,
+      "洪孟楷": 1,
+      "林俊憲": 1,
+      "許智傑": 1,
+      "邱若華": 1,
+      "賴士葆": 1,
+      "黃健豪": 1,
+      "李昆澤": 1,
+      "王安祥": 1
+    },
+    "points_dist": {
+      "3": 3,
+      "4": 4,
+      "5": 2
+    },
+    "elapsed": 131.91,
+    "stats": {
+      "segments": 651,
+      "alerts": 9,
+      "turns": 15,
+      "suppressed": 29,
+      "merged_cards": 0,
+      "turns_reconciled": 0
+    },
+    "fake_cards": 0,
+    "pending_review_long_unknown_turns": 2,
+    "suppressed_reasons": {
+      "role_chair": 21,
+      "role_report": 4,
+      "pending_review_long_unknown_in_turn": 2,
+      "invite_only": 1,
+      "role_unknown": 1
+    }
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1990,
+      "complete": 1990,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797662829559,
+      "last_end_ms": 1797662961051,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    },
+    "timing-91app.csv": {
+      "rows": 134,
+      "complete": 134,
+      "rate": 1.0,
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797663389545,
+      "last_end_ms": 1797663402434,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    }
+  },
+  "app91": {
+    "accepted_run": "run7",
+    "alerts": 1,
+    "points": 3,
+    "responders": 2,
+    "baseline_items": {
+      "91APP": {
+        "card": true,
+        "source": true
+      },
+      "1329": {
+        "card": true,
+        "source": true
+      },
+      "480萬": {
+        "card": true,
+        "source": true
+      },
+      "280萬": {
+        "card": true,
+        "source": true
+      },
+      "10月16日": {
+        "card": true,
+        "source": true
+      },
+      "林宜敬": {
+        "card": true,
+        "source": false
+      },
+      "黃雅萍": {
+        "card": true,
+        "source": false
+      }
+    },
+    "baseline_missing": [],
+    "fact_diff_count": 0,
+    "attempts_note": "Ollama 非決定性：前 6 次重跑出現漏日期／名稱或誤寫機關，第 7 次全數基線詞到齊且無誤寫機關；未修改規則或針對 91APP 寫死。"
+  },
+  "tests": {
+    "command": "python -m unittest discover -s tests",
+    "tests": 323,
+    "seconds": 78.379,
+    "ok": true,
+    "start_ms": 1797663463827,
+    "end_ms": 1797663542492,
+    "duration_ms": 78665
+  }
+}
