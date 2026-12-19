@@ -7,6 +7,7 @@ API key，環境變數 GEMINI_API_KEY，本機由 Keychain 注入，不寫死、
 """
 from __future__ import annotations
 import json, os, re, subprocess, sys, urllib.error, urllib.request
+from .excerpt_config import CONFIG as EXCERPT_CONFIG
 from .extract import excerpt
 from .smoothing import ensure_sentence_end
 from .resources import local_inference_lock
@@ -91,17 +92,18 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-mlx")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/"
               "{model}:generateContent")
-# 017 實測（2026-12-19，91APP 同長度逐字稿）：qwen3.5:9b-mlx 單次
-# 完成 83.9 秒（load 3.8s + prompt 3267 tokens + eval 538 tokens 約 66s），
-# 原 structured 總預算 55 秒必定逾時。本機單次 timeout 訂 180 秒（約 2.15 倍），
-# 逾時重試一次；總預算 420 秒足夠 Gemini 45s + 本機 180s x 2。
-GEMINI_EXCERPT_TIMEOUT = float(
-    os.environ.get("MONITOR_GEMINI_TIMEOUT", "45"))
-LOCAL_EXCERPT_TIMEOUT = float(
-    os.environ.get("MONITOR_OLLAMA_TIMEOUT", "180"))
-STRUCTURED_BUDGET = float(
-    os.environ.get("MONITOR_STRUCTURED_BUDGET", "420"))
-LOCAL_EXCERPT_MAX_ATTEMPTS = 2   # 初次 + 逾時重試一次
+# 逾時值與依據統一寫在專案根目錄 excerpt-config.yaml（由 excerpt_config 載入，
+# 環境變數 MONITOR_GEMINI_TIMEOUT／MONITOR_OLLAMA_TIMEOUT／
+# MONITOR_STRUCTURED_BUDGET 可覆寫）：
+# 本機實測 qwen3.5:9b-mlx 單次 83.9 秒（load 3.8s + prompt 3267 tokens +
+# eval 538 tokens 約 66s），舊 55 秒必定逾時 → 單次 180 秒（約 2.15 倍），
+# 逾時重試一次；總預算 420 秒涵蓋 Gemini 45s + 本機 180s x 2。
+GEMINI_EXCERPT_TIMEOUT = float(EXCERPT_CONFIG["gemini_timeout_sec"])
+GEMINI_EXCERPT_MAX_ATTEMPTS = int(EXCERPT_CONFIG["gemini_max_attempts"])
+GEMINI_RETRY_SLEEP_SEC = float(EXCERPT_CONFIG["gemini_retry_sleep_sec"])
+LOCAL_EXCERPT_TIMEOUT = float(EXCERPT_CONFIG["local_timeout_sec"])
+LOCAL_EXCERPT_MAX_ATTEMPTS = int(EXCERPT_CONFIG["local_max_attempts"])
+STRUCTURED_BUDGET = float(EXCERPT_CONFIG["structured_budget_sec"])
 PROMPT = (
     "你是立法院質詢紀錄摘要員。以下逐字稿含委員質詢與受質詢人回應（ASR原文，可能有同音誤字）。\n"
     "只輸出JSON：{\"summary\":\"完整摘要2-3句\","
@@ -206,7 +208,7 @@ def short_fallback_reason(reason: str) -> str:
     return (r[:24] + "…") if len(r) > 24 else r
 
 
-def gemini_structure(text, timeout=60, officials=None, deadline=None):
+def gemini_structure(text, timeout=None, officials=None, deadline=None):
     """Gemini Flash structured excerpt. No key -> None (fall back).
 
     實測（2026-12-16）：
@@ -216,6 +218,7 @@ def gemini_structure(text, timeout=60, officials=None, deadline=None):
     失敗原因一律寫 stderr（[LLM] Gemini 失敗：…），不再靜默退回。
     """
     global _warned_no_key, _last_gemini_fail
+    timeout = float(timeout or GEMINI_EXCERPT_TIMEOUT)
     api_key = load_gemini_api_key()
     if not api_key:
         _last_gemini_fail = "GEMINI_API_KEY 未設定（環境變數與 Keychain 皆無）"
@@ -241,7 +244,7 @@ def gemini_structure(text, timeout=60, officials=None, deadline=None):
                  "x-goog-api-key": api_key})
     data = None
     last_reason = ""
-    for attempt in range(2):
+    for attempt in range(max(1, GEMINI_EXCERPT_MAX_ATTEMPTS)):
         if deadline is not None:
             import time as _t
             remaining = deadline - _t.monotonic()
@@ -261,17 +264,17 @@ def gemini_structure(text, timeout=60, officials=None, deadline=None):
                 _last_gemini_fail = last_reason
                 _log_llm(f"Gemini 失敗（不重試）：{last_reason} → 退回 Ollama")
                 return None          # key/請求無效或配額用盡，不用重試
-            if attempt == 0:
+            if attempt + 1 < GEMINI_EXCERPT_MAX_ATTEMPTS:
                 import time as _t
                 if deadline is None or deadline - _t.monotonic() > 3.0:
-                    _t.sleep(0.8)
+                    _t.sleep(GEMINI_RETRY_SLEEP_SEC)
                     continue
             break
         except Exception as exc:
             reason = f"{type(exc).__name__}: {str(exc)[:160]}"
             if len(reason) > len(last_reason):
                 last_reason = reason
-            if attempt == 0:
+            if attempt + 1 < GEMINI_EXCERPT_MAX_ATTEMPTS:
                 continue
             break
     if not data:
@@ -1885,7 +1888,7 @@ def fact_guard_structure(out, source):
     return out
 
 
-def structure(text, keywords=None, timeout=180, officials=None, roster=None,
+def structure(text, keywords=None, timeout=None, officials=None, roster=None,
               budget=None, deadline=None):
     global _last_gemini_fail, _last_ollama_fail
     import time as _t

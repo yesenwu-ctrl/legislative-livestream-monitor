@@ -167,6 +167,46 @@ class ExcerptTimeoutTests(unittest.TestCase):
         self.assertIn("主要：林宜敬 部長", txt)
         self.assertIn("（規則式摘錄）", txt)
 
+    def test_timeout_values_live_in_config_with_rationale(self):
+        from pathlib import Path
+        from monitor.excerpt_config import CONFIG, CONFIG_PATH, load_excerpt_config
+        raw = Path(CONFIG_PATH).read_text(encoding="utf-8")
+        self.assertIn("依據", raw)
+        self.assertIn("83.9", raw)
+        self.assertIn("local_timeout_sec: 180", raw)
+        self.assertEqual(CONFIG["local_timeout_sec"], 180.0)
+        self.assertEqual(CONFIG["local_max_attempts"], 2)
+        self.assertEqual(alert_format.LOCAL_EXCERPT_TIMEOUT,
+                         CONFIG["local_timeout_sec"])
+        self.assertEqual(alert_format.GEMINI_EXCERPT_TIMEOUT,
+                         CONFIG["gemini_timeout_sec"])
+        self.assertEqual(alert_format.STRUCTURED_BUDGET,
+                         CONFIG["structured_budget_sec"])
+        with patch.dict(os.environ, {"MONITOR_OLLAMA_TIMEOUT": "210"}):
+            self.assertEqual(
+                load_excerpt_config()["local_timeout_sec"], 210.0)
+
+    def test_empty_main_response_without_official_reply_is_explicit(self):
+        r = NameRoster(["林俊憲"], ["林俊憲"])
+        r.chair = "林俊憲"
+        r.officials = ["林宜敬"]
+        r.official_roles = [("數位發展部", "部長", "林宜敬")]
+        out = {
+            "summary": "委員詢問預算凍結原因。",
+            "points": ["委員詢問預算凍結原因。", "委員要求說明。",
+                       "委員關注執行進度。"],
+            "responders": [{"role": "主要", "name": "林宜敬",
+                            "title": "部長", "note": "", "points": []}],
+            "fallback": False, "source": "ollama",
+        }
+        res = alert_format.guard_role_reversal(
+            out, "[00:10] 本席請教部長這筆預算為什麼凍結。",
+            officials=r.officials, roster=r,
+            questioner="林俊憲", chair="林俊憲",
+            primary_official="林宜敬 部長", focus_keywords=["預算"])
+        main = res["responders"][0]
+        self.assertEqual(main["points"], ["主要受質詢人未回應"])
+
 
 if __name__ == "__main__":
     unittest.main()
