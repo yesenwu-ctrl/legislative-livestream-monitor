@@ -1391,13 +1391,16 @@ def guard_role_reversal(out, text, officials=None, roster=None,
         out = fact_guard_structure(out, text)
     except Exception:
         pass
-    # 關鍵事實不遺失：僅規則式補原文句；LLM 改寫後不補原始段落
-    if is_rule:
-        try:
-            out["points"] = ensure_key_facts(out, text,
-                                              focus_keywords=focus_keywords or [])
-        except Exception:
-            pass
+    # 關鍵事實不遺失：規則式補原文句；LLM 改寫後只補短事實句（不貼長段）
+    try:
+        if is_rule:
+            out["points"] = ensure_key_facts(
+                out, text, focus_keywords=focus_keywords or [])
+        else:
+            out = ensure_key_facts_compact(
+                out, text, focus_keywords=focus_keywords or [])
+    except Exception:
+        pass
     # 出卡守門：原始碎句／無標點長串／截斷句不得進質詢重點
     gate_log = list(out.get("gate_log") or [])
     kept_pts, blocked = gate_point_list(out.get("points") or [], text,
@@ -1632,6 +1635,125 @@ def rule_points(text, keywords=None, source="", min_points=3, max_points=5):
             pts = [ensure_sentence_end(raw[:120])]
     # 原文真的過短時寧可少點，也不輸出「（原文要點不足）」佔位句
     return [p for p in (_strip_point_placeholder(x) for x in pts) if p]
+
+
+def ensure_key_facts_compact(out, source, max_points=5, focus_keywords=None):
+    """LLM 摘錄漏了原文關鍵數字/日期時，補一段短的事實句（不改寫、不新增）。
+
+    與 ensure_key_facts 不同：不貼整段原文，只截取缺漏 token 附近且含焦點
+    關鍵詞的原文片段，壓成 <=68 字完整句，避免 LLM 成功但 91APP 等關鍵
+    事實被漏掉；已存在的數字（含 10月16日/號、空白/逗號差異）不重複補。
+    """
+    if not out or not str(source or "").strip():
+        return out
+
+    def norm(x):
+        x = re.sub(r"\s+", "", str(x or ""))
+        x = x.replace(",", "").replace("，", "")
+        return x.replace("號", "日")
+
+    rendered = " ".join(str(p) for p in (out.get("points") or []))
+    rendered += " " + " ".join(
+        " ".join(str(x) for x in (r.get("points") or []))
+        for r in (out.get("responders") or []))
+    rendered += " " + " ".join(
+        f"{r.get('name','')}{r.get('title','')}{r.get('note','')}"
+        for r in (out.get("responders") or []))
+    rendered += " " + str(out.get("summary") or "")
+    rn = norm(rendered)
+    missing = []
+    for tok in _FACT_TOKEN_RE.findall(str(source or "")):
+        nt = norm(tok)
+        if not nt or nt in rn or nt in [norm(x) for x in missing]:
+            continue
+        missing.append(tok)
+    if not missing:
+        return out
+    raw = re.sub(r"\[[0-9:]+\]\s*", "", str(source))
+    entries = []
+    for tok in missing:
+        pat = r"\s*".join(re.escape(ch) for ch in re.sub(r"\s+", "", tok))
+        m = re.search(pat, raw)
+        if m:
+            entries.append((m.start(), m.end(), tok))
+    if not entries:
+        return out
+    entries.sort()
+    groups = []
+    for e in entries:
+        if groups and e[0] - groups[-1][-1][1] <= 120:
+            groups[-1].append(e)
+        else:
+            groups.append([e])
+    kws = [str(k) for k in (focus_keywords or []) if str(k).strip()]
+    scored = []
+    for g in groups:
+        s, e = g[0][0], g[-1][1]
+        snip = raw[max(0, s - 40):min(len(raw), e + 40)]
+        if len(snip) > 68:
+            snip = raw[max(0, s - 18):min(len(raw), e + 30)]
+        snip = snip.replace("\n", " ").replace("\r", " ")
+        snip = re.sub(r"\s+", "，", snip).strip("，,、；;。 ")
+        snip = re.sub(r"^[A-Za-z0-9]{1,3}，", "", snip)
+        if len(snip) > 68:
+            cut = max(snip.rfind("，", 0, 68), snip.rfind("、", 0, 68))
+            snip = snip[:cut] if cut > 20 else snip[:68]
+        snip = re.sub(
+            r"，(?:然後|就是|包括|因為|所以|但是|而且|以及|跟|和|與|對|"
+            r"這個|那個|部分|方面)$", "", snip).rstrip("，,、；; ")
+        snip = ensure_sentence_end(snip)
+        # 一定要真的包含缺漏 token（避免截斷後補了無關句）
+        if not any(norm(tok) in norm(snip) for _a, _b, tok in g):
+            continue
+        # 有焦點關鍵詞時優先補與焦點同句的片段；若缺的是金額/數量等
+        # 重要量詞（如 280萬），即使不在焦點詞同句也補；純月份不亂補。
+        if kws and not any(k in snip for k in kws):
+            quant_re = re.compile(
+                r"\d[\d,]*(?:\.\d+)?\s*(?:萬|億|元|%|％|人|家|件|筆|個|品牌)")
+            if not any(quant_re.search(tok)
+                       for _a, _b, tok in g):
+                continue
+        score = 2 if any(k in snip for k in kws) else 0
+        score += min(len(g), 3)
+        score += 1 if len(snip) >= 24 else 0
+        scored.append((score, s, snip))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked = []
+    picked_pos = []
+    for _sc, pos, snip in scored:
+        key = re.sub(r"\W", "", snip)
+        if any(key in re.sub(r"\W", "", p)
+               or re.sub(r"\W", "", p) in key for p in picked):
+            continue
+        if any(abs(pos - ppos) < 30 for ppos in picked_pos):
+            continue
+        if fragment_reasons(snip, str(source)):
+            continue
+        picked.append(snip)
+        picked_pos.append(pos)
+        if len(picked) >= 2:
+            break
+    if not picked:
+        return out
+    pts = [str(p).strip() for p in (out.get("points") or []) if str(p).strip()]
+    summary_extra = []
+    for snip in picked:
+        if len(pts) < max_points:
+            if not any(re.sub(r"\W", "", snip) in re.sub(r"\W", "", p)
+                       or re.sub(r"\W", "", p) in re.sub(r"\W", "", snip)
+                       for p in pts):
+                pts.append(snip)
+        else:
+            summary_extra.append(snip)
+    out["points"] = pts
+    summ = str(out.get("summary") or "")
+    add = summary_extra + [x for x in picked
+                           if norm(x)[:12] not in norm(summ)]
+    if add and summ:
+        extra = "".join(add[:1])
+        if len(summ) + len(extra) <= 900:
+            out["summary"] = ensure_sentence_end(summ.rstrip("。") + "。" + extra)
+    return out
 
 
 def _fit_point_len(p, max_len=88):
