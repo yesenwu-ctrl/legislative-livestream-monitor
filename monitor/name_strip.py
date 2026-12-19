@@ -432,6 +432,14 @@ class NameStripTracker:
                    if getattr(s, side)
                    and t - CONFIRM_WINDOW < s.t <= t)
 
+    def name_count(self, t, name, side="left"):
+        """60 秒窗內同一姓名成功命中格數（短暫多格一致補位用）。"""
+        if not name:
+            return 0
+        return sum(1 for s in self.signals
+                   if getattr(s, side) == name
+                   and t - CONFIRM_WINDOW < s.t <= t)
+
     def pair_at(self, t):
         return (_smoothed(self.signals, "left", t),
                 _smoothed(self.signals, "right", t),

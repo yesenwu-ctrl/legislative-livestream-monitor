@@ -1818,3 +1818,127 @@ def render_stored(row):
         return {"points": pts, "responders": resp,
                 "fallback": row.get("summary_source") == "rule"}
     return row
+
+
+_PENDING_NOTE_RE = re.compile(r"【(?:待核對|不一致|數字單位待核對|機關名待核對)[^】]*】")
+
+
+def _json_list(v):
+    if isinstance(v, str):
+        try:
+            v = json.loads(v or "[]")
+        except Exception:
+            return []
+    return list(v or [])
+
+
+def merge_same_member_cards(cards):
+    """同委員多張卡合併為一張（只併同 member 的卡片，不跨人）。
+
+    摘要只由合併後的卡片要點組成，不引入其他段落／委員內容；
+    要點與回應去重後保留時序，原卡片待核對標記則彙整保留。
+    """
+    items = sorted((c for c in (cards or []) if isinstance(c, dict)),
+                   key=lambda c: (float(c.get("start_sec") or 0),
+                                  int(c.get("id") or 0)))
+    if not items:
+        return {}
+    first = dict(items[0])
+    texts, keywords, divisions = [], [], []
+    all_points, responders = [], []
+    requests, deadlines, pending_notes = [], [], []
+    for i, c in enumerate(items):
+        t = str(c.get("text") or "").strip()
+        if t and t not in texts:
+            texts.append(t)
+        for k in _json_list(c.get("keywords")):
+            if k and k not in keywords:
+                keywords.append(str(k))
+        for d in _json_list(c.get("divisions")):
+            if d and d not in divisions:
+                divisions.append(str(d))
+        if not requests and c.get("request"):
+            requests.append(str(c.get("request")))
+        if not deadlines and c.get("deadline"):
+            deadlines.append(str(c.get("deadline")))
+        pts = c.get("points")
+        if isinstance(pts, str):
+            try:
+                pts = json.loads(pts or "[]")
+            except Exception:
+                pts = []
+        for p in pts or []:
+            p = str(p or "").strip()
+            if p and p not in all_points:
+                all_points.append(p)
+        for r in _json_list(c.get("responders")):
+            if isinstance(r, dict):
+                responders.append((i, dict(r)))
+        for note in _PENDING_NOTE_RE.findall(str(c.get("summary") or "")):
+            if note not in pending_notes:
+                pending_notes.append(note)
+    # 質詢重點：語意去重、長度整理，3–5 點（不足才由合併文本規則補）
+    all_points, _dropped = dedupe_semantic_points(
+        [_fit_point_len(p) for p in all_points if p])
+    all_points = [p for p in all_points if p]
+    if len(all_points) > 5:
+        idx = sorted(range(len(all_points)),
+                     key=lambda j: (-_info_score(all_points[j]), j))[:5]
+        all_points = [all_points[j] for j in sorted(idx)]
+    tmp = {"points": all_points, "responders": []}
+    combined_text = "\n".join(texts)
+    ensure_points_range(tmp, combined_text, keywords=keywords,
+                        fill_from_source=True)
+    all_points = [p for p in _sanitize_point_placeholders(tmp)["points"] if p]
+    # 受質詢人：同名合併，避免同一官員回應重複；不同主要人保留先者
+    merged_resp, by_name = [], {}
+    for _i, r in responders:
+        name = str(r.get("name") or "").strip()
+        title = str(r.get("title") or "").strip()
+        key = name or title
+        pts = [str(p).strip() for p in _json_list(r.get("points")) if str(p).strip()]
+        if key and key in by_name:
+            base = by_name[key]
+            if r.get("role") == "主要" and base.get("role") != "主要" \
+                    and not any(x.get("role") == "主要" for x in merged_resp
+                                if x.get("name") == name):
+                base["role"] = "主要"
+            if r.get("note") and r["note"] not in str(base.get("note") or ""):
+                base["note"] = (f"{base.get('note')}；{r['note']}"
+                                if base.get("note") else str(r["note"]))
+            for p in pts:
+                if p not in base["points"]:
+                    base["points"].append(p)
+            continue
+        item = {"role": r.get("role") or "主要",
+                "name": name, "title": title,
+                "note": str(r.get("note") or ""),
+                "points": pts}
+        if key:
+            by_name[key] = item
+        merged_resp.append(item)
+    for r in merged_resp:
+        if len(r["points"]) > 5:
+            kept, _ = dedupe_semantic_points(r["points"])
+            r["points"] = kept[:5]
+        else:
+            kept, _ = dedupe_semantic_points(r["points"])
+            r["points"] = kept
+    summary_struct = {"points": all_points, "responders": []}
+    summary = compose_summary("", keywords, structured=summary_struct)
+    if pending_notes:
+        summary = (summary + " " + " ".join(pending_notes)).strip()
+    first.update({
+        "start_sec": min(float(c.get("start_sec") or 0) for c in items),
+        "keywords": keywords,
+        "divisions": divisions,
+        "text": combined_text,
+        "summary": summary,
+        "points": all_points,
+        "responders": merged_resp,
+        "request": requests[0] if requests else (first.get("request") or ""),
+        "deadline": deadlines[0] if deadlines else (first.get("deadline") or ""),
+        "merged_ids": [int(c.get("id")) for c in items
+                       if c.get("id") is not None],
+    })
+    return first
