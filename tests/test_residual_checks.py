@@ -112,7 +112,7 @@ class CrossCardContradictionTests(unittest.TestCase):
         findings = detect_cross_card_contradictions(cards)
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0]["number_a"], "790萬筆")
-        self.assertEqual(findings[0]["number_b"], "480萬")
+        self.assertEqual(findings[0]["number_b"], "480萬會員")
         self.assertNotIn("70萬", findings[0]["number_b"])
 
     def test_different_numbers_unrelated_topic_or_agency_only_not_flagged(self):
@@ -154,7 +154,7 @@ class CrossCardContradictionTests(unittest.TestCase):
         f = findings[0]
         self.assertEqual({f["card_a_id"], f["card_b_id"]}, {6, 7})
         nums = {f["number_a"], f["number_b"]}
-        self.assertEqual(nums, {"790萬筆", "480萬"})
+        self.assertEqual(nums, {"790萬筆", "480萬會員"})
         self.assertNotIn("70萬", nums)
 
     def test_unanchored_card_topic_fallback_but_no_spill_to_other_numbers(self):
@@ -174,7 +174,7 @@ class CrossCardContradictionTests(unittest.TestCase):
         findings = detect_cross_card_contradictions(cards)
         self.assertEqual(len(findings), 1)
         f = findings[0]
-        self.assertEqual({f["number_a"], f["number_b"]}, {"790萬筆", "480萬"})
+        self.assertEqual({f["number_a"], f["number_b"]}, {"790萬筆", "480萬會員"})
         self.assertNotIn("1500萬", {f["number_a"], f["number_b"]})
         self.assertNotIn("70萬", {f["number_a"], f["number_b"]})
 
@@ -193,7 +193,7 @@ class CrossCardContradictionTests(unittest.TestCase):
         self.assertEqual(d["790萬筆"]["scale"], "萬")
         self.assertIn("1500萬", {c["display"]
                               for c in by_text["約一千五百萬金額"]})
-        self.assertIn("280萬", {c["display"]
+        self.assertIn("280萬會員", {c["display"]
                              for c in by_text["影響兩百八十餘萬會員"]})
         self.assertEqual(by_text["本案一案處理"], [])
 
@@ -202,6 +202,48 @@ class CrossCardContradictionTests(unittest.TestCase):
         by_num = {c["number"]: c for c in claims}
         self.assertEqual(by_num["500"]["direction"], "最低")
         self.assertEqual(by_num["2"]["direction"], "最高")
+
+    def test_tightened_rules_no_false_positive_broad_or_currency_mix(self):
+        # 018 失分類型通則：泛議題詞（打詐）＋不同單位／幣別／無單位不得配對
+        cards = [
+            {"id": 1, "case": "headline", "member": "甲",
+             "keywords": ["打詐", "數發部"],
+             "points": ["5月詐騙金額達 87 億元。"], "responders": []},
+            {"id": 2, "case": "headline", "member": "乙",
+             "keywords": ["打詐", "數發部"],
+             "points": ["AI 詐騙造成 8 億美元損失。"], "responders": []},
+            {"id": 3, "case": "headline", "member": "丙",
+             "keywords": ["打詐", "數發部"],
+             "points": ["警政 App 下載超過 100 萬次。"], "responders": []},
+            {"id": 4, "case": "headline", "member": "丁",
+             "keywords": ["打詐", "數發部"],
+             "points": ["某公司洗錢達 50 億卻僅裁罰 30 萬元。"], "responders": []},
+            {"id": 5, "case": "headline", "member": "戊",
+             "keywords": ["打詐", "數發部"],
+             "points": ["開罰 100 萬元。"], "responders": []},
+        ]
+        self.assertEqual(detect_cross_card_contradictions(cards), [])
+
+    def test_tightened_rules_max_two_groups_per_card(self):
+        cards = [
+            {"id": 1, "keywords": ["91APP"],
+             "points": ["91APP 外洩 790 萬筆。", "91APP 會員 480 萬人。"],
+             "responders": []},
+            {"id": 2, "keywords": ["91APP"],
+             "points": ["91APP 外洩 490 萬筆。", "91APP 會員 470 萬人。"],
+             "responders": []},
+            {"id": 3, "keywords": ["91APP"],
+             "points": ["91APP 外洩 510 萬筆。", "91APP 會員 460 萬人。"],
+             "responders": []},
+        ]
+        findings = detect_cross_card_contradictions(cards)
+        per_card = {}
+        for f in findings:
+            per_card[f["card_a_id"]] = per_card.get(f["card_a_id"], 0) + 1
+            per_card[f["card_b_id"]] = per_card.get(f["card_b_id"], 0) + 1
+        self.assertTrue(all(v <= 2 for v in per_card.values()), per_card)
+        ann = cross_card_annotations(findings)
+        self.assertTrue(all(len(v) <= 2 for v in ann.values()))
 
     def test_attribution_evidence_formats_and_ban_template(self):
         roll = {"type": "chair_rollcall", "segment_id": 126,

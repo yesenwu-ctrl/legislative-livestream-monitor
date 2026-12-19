@@ -106,6 +106,13 @@ class PriorityTest(unittest.TestCase):
         member, note = arbitrate_priority("", "", "洪孟楷")
         self.assertEqual((member, note), ("洪孟楷", ""))
 
+    def test_ivod_and_strip_conflict_pending_no_hard_label(self):
+        member, note = arbitrate_priority("邱若華", "許智傑", "許智傑")
+        self.assertEqual(member, "")
+        self.assertIn("待核對", note)
+        self.assertIn("姓名條", note)
+        self.assertIn("IVOD", note)
+
 
 if __name__ == "__main__":
     unittest.main()

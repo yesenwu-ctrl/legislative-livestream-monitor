@@ -200,6 +200,61 @@ class FallbackAndMergeTests(unittest.TestCase):
         self.assertNotIn("91APP", q[4])
 
 
+class StripChangeTurnBoundaryTests(unittest.TestCase):
+    def test_confirmed_strip_change_splits_turn_without_chair_rollcall(self):
+        strip = SimpleNamespace(
+            confirmed_name=lambda t: "邱若華" if t < 30 else "許智傑",
+            member_at=lambda t: "邱若華" if t < 30 else "許智傑",
+            pair_at=lambda t: ("邱若華" if t < 30 else "許智傑", "",
+                               "邱若華" if t < 30 else "許智傑", ""),
+            boundary_near=lambda t: t >= 30,
+            name_count=lambda t, n: 16,
+            advance_to=lambda t: None)
+        rows = [
+            {"start_sec": 0, "end_sec": 4, "text": "現在請邱若華委員發言"},
+            {"start_sec": 10, "end_sec": 14,
+             "text": "謝謝主席我要請問數位產業署電商退訂困難請說明"},
+            {"start_sec": 30, "end_sec": 34,
+             "text": "部長好我想請問數位產業署第三方支付查核進度"},
+        ]
+        d = tempfile.mkdtemp()
+        store = Store(Path(d) / "s.db")
+        sid = store.start_session("t")
+        cap = _Cap()
+        run_pipeline(
+            iter([]), keywords=KW, store=store, session_id=sid, notifier=cap,
+            roster=_roster(), official="林宜敬 部長", structured=False,
+            screen_tracker=strip, replay_segments=rows, followup_seconds=0)
+        alerts = store.conn.execute(
+            "SELECT member, text FROM alerts ORDER BY start_sec").fetchall()
+        store.close()
+        self.assertEqual([a[0] for a in alerts], ["邱若華", "許智傑"])
+        self.assertIn("退訂", alerts[0][1])
+        self.assertIn("第三方支付", alerts[1][1])
+
+
+class LongTurnSingleNotificationTests(unittest.TestCase):
+    def test_same_member_interrupted_then_resumes_merges_to_one_notification(self):
+        segments = [
+            (0, 4, "現在請邱若華委員發言"),
+            (10, 14, "謝謝主席我要請問數位產業署電商退訂困難請說明"),
+            (20, 24, "現在請許智傑委員發言"),
+            (25, 29, "謝謝主席本席先確認程序問題"),
+            (40, 44, "現在請邱若華委員發言"),
+            (50, 54, "謝謝主席我要追問數位產業署第三方支付查核進度"),
+        ]
+        store, sid, cap, _stats = _run(segments)
+        rows = store.conn.execute(
+            "SELECT member, text FROM alerts ORDER BY id").fetchall()
+        store.close()
+        members = [m for m, _t in rows]
+        self.assertEqual(members.count("邱若華"), 1, rows)
+        self.assertEqual(sum(1 for a in cap.alerts if a.member == "邱若華"), 1)
+        q = [t for m, t in rows if m == "邱若華"][0]
+        self.assertIn("退訂", q)
+        self.assertIn("第三方支付", q)
+
+
 class SummaryOwnTextTests(unittest.TestCase):
     def test_update_alert_summaries_uses_card_own_text(self):
         d = tempfile.mkdtemp()

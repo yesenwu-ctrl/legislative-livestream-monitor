@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections import defaultdict
 
@@ -130,24 +131,47 @@ def extract_direction_number_claims(text: str) -> list[dict]:
                 continue
             _dist, word, grp, pol = best
             abs_pos = clause_m.start() + m.start()
+            unit_key, dimension, scale = "", "", ""
+            for qm in _QUANT_RE.finditer(clause):
+                if _norm_number(qm.group("num")) != number:
+                    continue
+                scale = qm.group("scale") or ""
+                pct = qm.group("percent") or ""
+                if pct == "％":
+                    pct = "%"
+                cur = qm.group("currency") or ""
+                meas = qm.group("measure") or ""
+                unit_key = _quant_unit_key(scale, pct, meas, cur)
+                dimension = _quant_dimension(pct, cur, meas, scale)
+                break
             claims.append({
                 "number": number,
                 "direction": word,
                 "direction_group": grp,
                 "polarity": pol,
+                "unit_key": unit_key,
+                "dimension": dimension,
+                "scale": scale,
                 "quote": _sentence_around(text, abs_pos) or clause.strip(),
             })
     return claims
 
 
-_QUANT_MEASURES = ("元", "人", "筆", "件", "家", "個", "案", "次", "項",
-                   "名", "台", "輛", "品牌", "席", "張", "份")
+_MONETARY_UNITS = ("美元", "美金", "日圓", "日元", "港元", "港幣", "歐元",
+                   "英鎊", "人民幣", "新臺幣", "臺幣")
+_COUNT_MEASURES = ("會員", "消費者", "用戶", "民眾", "業者", "企業", "店家",
+                   "廠商", "委員", "版本", "步驟", "品牌", "輛", "台", "張",
+                   "席", "份", "人", "筆", "件", "家", "個", "案", "次",
+                   "項", "名", "字", "門", "所", "校", "戶", "顆", "套")
+_QUANT_MEASURES = ("元", "塊") + tuple(
+    sorted(set(_COUNT_MEASURES), key=len, reverse=True))
 _CN_NUM_CHARS = "零〇一二兩三四五六七八九十百千萬億"
 _CN_NUM_TOKEN = rf"[{_CN_NUM_CHARS}]+(?:[餘多][{_CN_NUM_CHARS}]*)*"
 _QUANT_RE = re.compile(
     r"(?<![A-Za-z0-9.," + _CN_NUM_CHARS + r"餘多數幾])"
     r"(?P<num>\d[\d,]*(?:\.\d+)?|" + _CN_NUM_TOKEN + r")\s*"
     r"(?:(?P<scale>萬|億)\s*)?(?:(?P<percent>%|％)\s*)?"
+    r"(?:(?P<currency>" + "|".join(_MONETARY_UNITS) + r")\s*)?"
     r"(?P<measure>" + "|".join(_QUANT_MEASURES) + r")?")
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3,
               "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
@@ -208,29 +232,61 @@ def _cn_claim_parts(token: str, value):
     else:
         number = ("%.6f" % coef).rstrip("0").rstrip(".")
     return number, scale
-# 機關／程序泛用詞：不得只靠這些字就把不同卡的不同數字當同主題矛盾
+# 機關／程序泛用詞與廣泛議題詞：不得只靠這些字就把不同卡的不同數字當同主題矛盾
 _GENERIC_TOPIC_KEYWORDS = {
     "數位發展部", "數位部", "數發部", "數位產業署", "數產署", "資通安全署",
     "資安署", "交通部", "交通委員會", "立法院", "行政院", "公共工程委員會",
     "工程會", "國家通訊傳播委員會", "ncc", "經濟部", "國發會", "國科會",
     "預算", "質詢", "質詢重點", "回應", "報告", "會議", "政策", "法案",
+    "打詐", "反詐", "詐騙", "詐騙廣告下架", "主權ai", "人工智慧", "ai",
+    "電子商務", "第三方支付", "資安", "數位轉型", "創新", "研發", "補助",
+    "輔導", "新創", "中小微企業", "人才", "人才培育", "人才培訓", "教育",
+    "產業", "平臺", "平台", "網路詐騙通報查詢網", "遊戲產業", "軟體產業",
 }
+_SCALE_MULT = {"": 1.0, "萬": 10000.0, "億": 100000000.0}
 
 
-def _quant_unit_key(scale: str, percent: str, measure: str) -> str:
+def _quant_dimension(percent: str, currency: str, measure: str,
+                     scale: str = "") -> str:
     if percent:
-        return "%"
+        return "percent"
+    if currency or measure in ("元", "塊"):
+        return "money"
+    if measure in _COUNT_MEASURES:
+        return "count"
     if scale:
-        return scale
-    if measure in _QUANT_MEASURES:
-        return measure
+        return "unspecified"
     return ""
 
 
+def _quant_unit_key(scale: str, percent: str, measure: str,
+                    currency: str = "") -> str:
+    """同單位同量級鍵：百分比／金額（含幣別）／數量分維度，且保留量級。
+
+    不同維度（例如 100 萬次 vs 30 萬元）或不同幣別（元 vs 美元）不得配對；
+    相同量級（萬 vs 億）也不得混配。無單位／無量級者回空字串不配。
+    """
+    dim = _quant_dimension(percent, currency, measure, scale)
+    if not dim:
+        return ""
+    if dim == "percent":
+        return "%" if not scale else f"%:{scale}"
+    if dim == "money":
+        cur = currency or (measure if measure in ("元", "塊") else "元")
+        if cur in ("臺幣", "新臺幣"):
+            cur = "元"
+        return f"money:{cur}:{scale}"
+    if dim == "unspecified":
+        return f"unspecified:{scale}"
+    return f"count:{scale}"
+
+
 def _claim_display(number: str, scale: str, percent: str,
-                   measure: str) -> str:
+                   measure: str, currency: str = "") -> str:
     if percent:
         return number + "%"
+    if currency:
+        return number + (scale or "") + currency
     return number + (scale or "") + (measure or "")
 
 
@@ -301,6 +357,7 @@ def extract_numeric_claims(card: dict, text: str,
             if percent == "％":
                 percent = "%"
             measure = m.group("measure") or ""
+            currency = m.group("currency") or ""
             if num_token and num_token[0] in _CN_NUM_CHARS:
                 value = _cn_number_value(num_token)
                 if value is None:
@@ -317,14 +374,14 @@ def extract_numeric_claims(card: dict, text: str,
                 number_raw = _norm_number(num_token)
                 scale = scale or ""
             # 排除日期／時間量詞（月日年天週）與無單位純數字（除非有量級）
-            if not (scale or percent or measure):
+            if not (scale or percent or measure or currency):
                 continue
             # 排除 91APP 這類英數專名內的數字
             end = m.end()
             if end < len(sent) and re.match(r"[A-Za-z]", sent[end]):
                 continue
             # 日期 10月...、11月... 之類（月日年不在量詞清單，已自然排除）
-            unit_key = _quant_unit_key(scale, percent, measure)
+            unit_key = _quant_unit_key(scale, percent, measure, currency)
             if not unit_key:
                 continue
             local_kws = _specific_topic_keywords(card, sent, m.start())
@@ -333,12 +390,15 @@ def extract_numeric_claims(card: dict, text: str,
                 "scale": scale,
                 "percent": percent,
                 "measure": measure,
+                "currency": currency,
+                "dimension": _quant_dimension(percent, currency, measure, scale),
                 "unit_key": unit_key,
                 "display": _claim_display(number_raw, scale, percent,
-                                          measure),
+                                          measure, currency),
                 "quote": _sentence_around(raw, sent_m.start()).strip()
                          or sent.strip(),
                 "local_keywords": local_kws,
+                "via_fallback": False,
                 "part": part,
             })
     return claims
@@ -369,21 +429,42 @@ def _detect_different_number_findings(card_infos) -> list[dict]:
         for c in card_claims:
             if not c["local_keywords"] and fallback:
                 c["local_keywords"] = set(fallback)
+                c["via_fallback"] = True
             claims.append(c)
     findings, seen = [], set()
     for i, a in enumerate(claims):
         for b in claims[i + 1:]:
             if a["card_id"] == b["card_id"] or a["case"] != b["case"]:
                 continue
-            if a["unit_key"] != b["unit_key"]:
+            if not a["unit_key"] or a["unit_key"] != b["unit_key"]:
+                continue
+            # 無明確單位（只有量級）＝信心不足，不配對
+            if a.get("dimension") in ("", "unspecified") or \
+                    b.get("dimension") in ("", "unspecified"):
+                continue
+            # 兩邊都靠未錨定卡片主題回退＝信心不足，不標
+            if a.get("via_fallback") and b.get("via_fallback"):
                 continue
             try:
-                same_num = float(a["number"]) == float(b["number"])
+                va = float(a["number"])
+                vb = float(b["number"])
+                if va == vb:
+                    continue
+                ratio = max(abs(va), abs(vb)) / max(1e-9, min(abs(va), abs(vb)))
+                if ratio > 10.0:
+                    continue
+                exp_a = math.floor(math.log10(abs(va) * _SCALE_MULT.get(
+                    a.get("scale") or "", 1.0))) if va else 0
+                exp_b = math.floor(math.log10(abs(vb) * _SCALE_MULT.get(
+                    b.get("scale") or "", 1.0))) if vb else 0
+                if abs(exp_a - exp_b) > 1:
+                    continue
             except Exception:
-                same_num = a["number"] == b["number"]
-            if same_num:
-                continue
-            shared = a["local_keywords"] & b["local_keywords"]
+                if a["number"] == b["number"]:
+                    continue
+            shared = {k for k in (a["local_keywords"] & b["local_keywords"])
+                      if k and k not in _GENERIC_TOPIC_KEYWORDS
+                      and len(k) >= 2}
             if not shared:
                 continue
             ca, cb = a["card_id"], b["card_id"]
@@ -393,6 +474,9 @@ def _detect_different_number_findings(card_infos) -> list[dict]:
             if key in seen:
                 continue
             seen.add(key)
+            confidence = 1.0 + (0.25 if a["unit_key"] == b["unit_key"] else 0)
+            if a.get("measure") and a.get("measure") == b.get("measure"):
+                confidence += 0.25
             findings.append({
                 "kind": "different_number",
                 "case": a["case"],
@@ -400,6 +484,7 @@ def _detect_different_number_findings(card_infos) -> list[dict]:
                 "number_a": a["display"],
                 "number_b": b["display"],
                 "shared_keywords": sorted(shared),
+                "confidence": confidence,
                 "card_a_id": ca,
                 "card_a_member": a["member"],
                 "card_a_part": a["part"],
@@ -456,10 +541,15 @@ def detect_cross_card_contradictions(cards) -> list[dict]:
                 continue
             if a["case"] != b["case"]:
                 continue
-            shared = a["keywords"] & b["keywords"]
+            shared = {k for k in (a["keywords"] & b["keywords"])
+                      if k and k not in _GENERIC_TOPIC_KEYWORDS
+                      and len(k) >= 2}
             if not shared:
                 continue
             if a["number"] != b["number"]:
+                continue
+            if a.get("unit_key") and b.get("unit_key") and \
+                    a["unit_key"] != b["unit_key"]:
                 continue
             if a["direction_group"] != b["direction_group"]:
                 continue
@@ -492,7 +582,17 @@ def detect_cross_card_contradictions(cards) -> list[dict]:
             })
     # 010：同主題不同數字（例 790萬 vs 480萬）也要標待核對
     findings.extend(_detect_different_number_findings(card_infos))
-    return findings
+    # 019：每卡最多標 2 組；依信心排序後貪婪挑選
+    findings.sort(key=lambda f: -float(f.get("confidence") or 0))
+    limited, counts = [], {}
+    for f in findings:
+        ids = [f.get("card_a_id"), f.get("card_b_id")]
+        if any(counts.get(x, 0) >= 2 for x in ids):
+            continue
+        limited.append(f)
+        for x in ids:
+            counts[x] = counts.get(x, 0) + 1
+    return limited
 
 
 def cross_card_annotations(findings) -> dict:
@@ -523,8 +623,8 @@ def cross_card_annotations(findings) -> dict:
             f"跨卡矛盾待核對：與 #{a[0]} {a[1]}「{a[3]}」方向相反"
             f"（同數字 {f['number']}：{b[2]} vs {a[2]}；共同關鍵詞 "
             f"{'、'.join(f['shared_keywords'])}）")
-    # 去重
-    return {k: list(dict.fromkeys(v)) for k, v in notes.items()}
+    # 去重，且每卡最多 2 組
+    return {k: list(dict.fromkeys(v))[:2] for k, v in notes.items()}
 
 
 # ---- 歸屬證據 ---------------------------------------------------------

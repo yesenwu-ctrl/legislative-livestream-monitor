@@ -769,8 +769,185 @@ def run_pipeline(
             if not turn.get("reason") and match.reason:
                 turn["reason"] = match.reason
 
+    CARD_MERGE_WINDOW = 90.0
+    card_buffer: dict[str, dict] = {}
+    card_due: dict[str, float] = {}
+
+    def _merge_turn_into(base: dict, extra: dict) -> None:
+        texts = list(base.get("texts") or []) + list(extra.get("texts") or [])
+        texts.sort(key=lambda x: x[0])
+        base["texts"] = texts
+        mtexts = (list(base.get("member_texts") or [])
+                  + list(extra.get("member_texts") or []))
+        mtexts.sort(key=lambda x: x[0])
+        base["member_texts"] = mtexts
+        for field in ("keywords", "divisions"):
+            vals = list(base.get(field) or [])
+            for v in extra.get(field) or []:
+                if v not in vals:
+                    vals.append(v)
+            base[field] = vals
+        if extra.get("level") == "red":
+            base["level"] = "red"
+        if extra.get("source") == "questioning":
+            base["source"] = "questioning"
+        if not base.get("reason") and extra.get("reason"):
+            base["reason"] = extra["reason"]
+        if not base.get("request") and extra.get("request"):
+            base["request"] = extra["request"]
+        if not base.get("deadline") and extra.get("deadline"):
+            base["deadline"] = extra["deadline"]
+        if extra.get("screen_note") and not base.get("screen_note"):
+            base["screen_note"] = extra["screen_note"]
+        base["start_sec"] = min(float(base.get("start_sec") or 0.0),
+                                float(extra.get("start_sec") or 0.0))
+        base["last_sec"] = max(float(base.get("last_sec") or 0.0),
+                               float(extra.get("last_sec") or 0.0))
+        if not base.get("alerted") and extra.get("alerted"):
+            base["alerted"] = True
+            base["alert_segment_id"] = extra.get("alert_segment_id")
+            base["first_display"] = extra.get("first_display") or ""
+        tids = list(base.get("turn_ids") or [])
+        if extra.get("turn_id") is not None:
+            tids.append(extra["turn_id"])
+        for t in extra.get("turn_ids") or []:
+            if t not in tids:
+                tids.append(t)
+        base["turn_ids"] = list(dict.fromkeys(tids))
+
+    def emit_turn(turn: dict) -> None:
+        nonlocal pending
+        member = turn.get("member") or ""
+        start_sec = turn.get("start_sec") or 0.0
+        last_sec = turn.get("last_sec") or start_sec
+        items = [(t, x) for t, x in turn.get("texts") or [] if x]
+        context_plain = " ".join(x for _, x in items).strip()
+        if not context_plain:
+            return
+        turn_close_t = time.time()
+        with timing.measure("turn_end", start_sec=last_sec,
+                            member=member,
+                            detail=f"segments={len(items)}"):
+            pass
+        kws = list(turn.get("keywords") or [])
+        level = turn.get("level") or "yellow"
+        link = (youtube_timestamp_link(source_url,
+                                       start_sec + time_offset)
+                if source_url else None)
+        request = turn.get("request") or extract_request(context_plain)
+        deadline = turn.get("deadline") or extract_deadline(context_plain)
+        screen_note = turn.get("screen_note") or ""
+        display = context_plain[:4000]
+        timed_context = "\n".join(
+            f"[{format_timestamp(t + time_offset)}] {x}"
+            for t, x in items)
+        m_items = turn.get("member_texts") or items
+        member_context = "\n".join(
+            f"[{format_timestamp(t + time_offset)}] {x}"
+            for t, x in m_items)
+        structured_ctx = _structured_context_filter(
+            timed_context or context_plain, kws, official)
+        structured_rule_ctx = _structured_context_filter(
+            member_context, kws, official)
+        with timing.measure("structured", start_sec=start_sec,
+                            member=member):
+            structured_out = _structured(
+                mask_uncertain_units(structured_ctx),
+                kws, structured, roster=roster, questioner=member,
+                primary_official=official,
+                rule_window=mask_uncertain_units(structured_rule_ctx))
+            if structured_out:
+                _correct_structure(structured_out, keywords.corrections)
+                from .alert_format import guard_role_reversal
+                guard_role_reversal(
+                    structured_out, structured_ctx,
+                    officials=officials, roster=roster,
+                    questioner=member, chair=chair_name,
+                    primary_official=official,
+                    focus_keywords=kws)
+        from .alert_format import compose_summary
+        summary = compose_summary(context_plain, kws, structured_out)
+        flags = flag_uncertain_units(context_plain)
+        if flags:
+            summary = ((summary or "") +
+                       f"【數字單位待核對：{'、'.join(flags)}】").strip()
+        if screen_note:
+            summary = ((summary or "") + " " + screen_note).strip()
+        if punctuate and summary:
+            from .smoothing import ensure_punctuation
+            summary = ensure_punctuation(summary)
+        with timing.measure("persist_card", start_sec=start_sec,
+                            member=member):
+            alert_id = store.add_alert(
+                session_id, turn.get("alert_segment_id"),
+                level, start_sec, kws,
+                list(turn.get("divisions") or []),
+                display, link, source=turn.get("source") or "unknown",
+                reason=turn.get("reason") or None,
+                member=member or None,
+                request=request or None, deadline=deadline or None,
+                summary=summary or None,
+                points=(structured_out or {}).get("points"),
+                responders=(structured_out or {}).get("responders"),
+                structured_source=(structured_out or {}).get(
+                    "source_label") or (structured_out or {}).get(
+                    "source") or "rule",
+                fallback_reason=(structured_out or {}).get(
+                    "fallback_reason") or "")
+        src = (structured_out or {}).get("source") or "rule"
+        print(f"[LLM] 提醒 #{alert_id} [{format_timestamp(start_sec)}] "
+              f"摘錄來源：{src}", file=__import__("sys").stderr)
+        alert = Alert(level=level, start_sec=start_sec, text=display,
+                      keywords=kws,
+                      divisions=list(turn.get("divisions") or []),
+                      youtube_link=link,
+                      source=turn.get("source") or "unknown",
+                      reason=turn.get("reason") or "", member=member,
+                      request=request or "", deadline=deadline or "",
+                      official=official, summary=summary or "",
+                      structured=structured_out)
+        delay_ms = int((time.time() - turn_close_t) * 1000)
+        notify_detail = (f"turn_end_sec={last_sec:.3f};"
+                         f"delay_ms={delay_ms};mode={timing_mode}")
+        with timing.measure("notify", start_sec=start_sec,
+                            member=member, detail=notify_detail):
+            notify_alert(notifier, alert, alert_id)
+        stats["alerts"] += 1
+        tids = list(dict.fromkeys(
+            [t for t in (turn.get("turn_ids") or []) if t is not None]
+            + ([turn["turn_id"]] if turn.get("turn_id") is not None else [])))
+        for tid in tids:
+            store.update_committee_turn(tid, card_id=alert_id,
+                                        card_start=start_sec,
+                                        reason="card")
+        print(f"[一人一卡] {member} [{format_timestamp(start_sec)}–"
+              f"{format_timestamp(last_sec)}] 合併成 1 張卡"
+              f"（{len(items)} 段、{len(kws)} 個關鍵詞）",
+              file=__import__("sys").stderr)
+        if followup_seconds > 0:
+            pending = {"alert": alert,
+                       "deadline": last_sec + followup_seconds,
+                       "lines": [], "member": member,
+                       "at": last_sec + followup_seconds}
+        if latency_log:
+            now = time.time()
+            latency = now - clock0 - last_sec
+            with open(latency_log, "a", encoding="utf-8") as fh:
+                fh.write(f"{now:.3f},{last_sec:.2f},{latency:.2f},"
+                         f"{level},{member}\n")
+
+    def flush_due_cards(now_sec: float, force: bool = False) -> None:
+        due = [k for k in list(card_buffer)
+               if force or now_sec > card_due.get(k, 0.0)]
+        due.sort(key=lambda k: float(card_buffer[k].get("start_sec") or 0.0))
+        for key in due:
+            turn = card_buffer.pop(key, None)
+            card_due.pop(key, None)
+            if turn:
+                emit_turn(turn)
+
     def flush_turn() -> None:
-        nonlocal active_turn, pending
+        nonlocal active_turn
         turn = active_turn
         active_turn = None
         if not turn:
@@ -815,115 +992,31 @@ def run_pipeline(
                 pass
             if tid:
                 store.update_committee_turn(tid, reason="invite_only")
+            return
+        key = member.strip()
+        bufferable = bool(key and not any(
+            x in key for x in ("未辨識", "待核對", "主席", "官員")))
+        # 019：同委員短中斷多段合併（長時間同人多段 → 一人一卡、只通知一次）
+        if (bufferable and key in card_buffer and role == "member"
+                and context_plain and substantive):
+            buf = card_buffer[key]
+            gap = float(start_sec) - float(buf.get("last_sec") or 0.0)
+            if gap <= CARD_MERGE_WINDOW:
+                turn["last_sec"] = float(last_sec)
+                _merge_turn_into(buf, turn)
+                card_due[key] = float(buf.get("last_sec") or last_sec) \
+                    + CARD_MERGE_WINDOW
+                return
+            flush_due_cards(10 ** 9, force=False)
         if should_card:
-            turn_close_t = time.time()
-            with timing.measure("turn_end", start_sec=last_sec,
-                                member=member,
-                                detail=f"segments={len(items)}"):
-                pass
-            kws = list(turn.get("keywords") or [])
-            level = turn.get("level") or "yellow"
-            link = (youtube_timestamp_link(source_url,
-                                           start_sec + time_offset)
-                    if source_url else None)
-            request = turn.get("request") or extract_request(context_plain)
-            deadline = turn.get("deadline") or extract_deadline(context_plain)
-            screen_note = turn.get("screen_note") or ""
-            display = context_plain[:4000]
-            timed_context = "\n".join(
-                f"[{format_timestamp(t + time_offset)}] {x}"
-                for t, x in items)
-            m_items = turn.get("member_texts") or items
-            member_context = "\n".join(
-                f"[{format_timestamp(t + time_offset)}] {x}"
-                for t, x in m_items)
-            structured_ctx = _structured_context_filter(
-                timed_context or context_plain, kws, official)
-            structured_rule_ctx = _structured_context_filter(
-                member_context, kws, official)
-            with timing.measure("structured", start_sec=start_sec,
-                                member=member):
-                structured_out = _structured(
-                    mask_uncertain_units(structured_ctx),
-                    kws, structured, roster=roster, questioner=member,
-                    primary_official=official,
-                    rule_window=mask_uncertain_units(structured_rule_ctx))
-                if structured_out:
-                    _correct_structure(structured_out, keywords.corrections)
-                    from .alert_format import guard_role_reversal
-                    guard_role_reversal(
-                        structured_out, structured_ctx,
-                        officials=officials, roster=roster,
-                        questioner=member, chair=chair_name,
-                        primary_official=official,
-                        focus_keywords=kws)
-            from .alert_format import compose_summary
-            summary = compose_summary(context_plain, kws, structured_out)
-            flags = flag_uncertain_units(context_plain)
-            if flags:
-                summary = ((summary or "") +
-                           f"【數字單位待核對：{'、'.join(flags)}】").strip()
-            if screen_note:
-                summary = ((summary or "") + " " + screen_note).strip()
-            if punctuate and summary:
-                from .smoothing import ensure_punctuation
-                summary = ensure_punctuation(summary)
-            with timing.measure("persist_card", start_sec=start_sec,
-                                member=member):
-                alert_id = store.add_alert(
-                    session_id, turn.get("alert_segment_id"),
-                    level, start_sec, kws,
-                    list(turn.get("divisions") or []),
-                    display, link, source=turn.get("source") or "unknown",
-                    reason=turn.get("reason") or None,
-                    member=member or None,
-                    request=request or None, deadline=deadline or None,
-                    summary=summary or None,
-                    points=(structured_out or {}).get("points"),
-                    responders=(structured_out or {}).get("responders"),
-                    structured_source=(structured_out or {}).get(
-                        "source_label") or (structured_out or {}).get(
-                        "source") or "rule",
-                    fallback_reason=(structured_out or {}).get(
-                        "fallback_reason") or "")
-            src = (structured_out or {}).get("source") or "rule"
-            print(f"[LLM] 提醒 #{alert_id} [{format_timestamp(start_sec)}] "
-                  f"摘錄來源：{src}", file=__import__("sys").stderr)
-            alert = Alert(level=level, start_sec=start_sec, text=display,
-                          keywords=kws,
-                          divisions=list(turn.get("divisions") or []),
-                          youtube_link=link,
-                          source=turn.get("source") or "unknown",
-                          reason=turn.get("reason") or "", member=member,
-                          request=request or "", deadline=deadline or "",
-                          official=official, summary=summary or "",
-                          structured=structured_out)
-            delay_ms = int((time.time() - turn_close_t) * 1000)
-            notify_detail = (f"turn_end_sec={last_sec:.3f};"
-                             f"delay_ms={delay_ms};mode={timing_mode}")
-            with timing.measure("notify", start_sec=start_sec,
-                                member=member, detail=notify_detail):
-                notify_alert(notifier, alert, alert_id)
-            stats["alerts"] += 1
-            if tid:
-                store.update_committee_turn(tid, card_id=alert_id,
-                                            card_start=start_sec,
-                                            reason="card")
-            print(f"[一人一卡] {member} [{format_timestamp(start_sec)}–"
-                  f"{format_timestamp(last_sec)}] 合併成 1 張卡"
-                  f"（{len(items)} 段、{len(kws)} 個關鍵詞）",
-                  file=__import__("sys").stderr)
-            if followup_seconds > 0:
-                pending = {"alert": alert,
-                           "deadline": last_sec + followup_seconds,
-                           "lines": [], "member": member,
-                           "at": last_sec + followup_seconds}
-            if latency_log:
-                now = time.time()
-                latency = now - clock0 - last_sec
-                with open(latency_log, "a", encoding="utf-8") as fh:
-                    fh.write(f"{now:.3f},{last_sec:.2f},{latency:.2f},"
-                             f"{level},{member}\n")
+            turn["last_sec"] = float(last_sec)
+            if bufferable:
+                if tid is not None:
+                    turn["turn_ids"] = [tid]
+                card_buffer[key] = turn
+                card_due[key] = float(last_sec) + CARD_MERGE_WINDOW
+            else:
+                emit_turn(turn)
         else:
             reason = turn.get("reason") or (
                 "no_alert_match" if role == "member" else f"role_{role}")
@@ -935,6 +1028,7 @@ def run_pipeline(
         nonlocal unknown_run_start, unknown_run_end, unknown_run_ids
         nonlocal pending_review_id, unknown_run_marked
         nonlocal unresolved_call_pending
+        flush_due_cards(segment.start)
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
         poll_ivod(segment.start)
@@ -1106,23 +1200,39 @@ def run_pipeline(
                 match.source = "questioning"
                 match.reason = (match.reason or "委員回合不因官員回覆降級")
 
-        # 主席唱名（含唱名被聽壞）／姓名條持續換人 → 新輪次檢查。
-        speaker_end = getattr(speakers, "turn_event", None) == "end"
+        # 019 輪次雙觸發：主席唱名（含唱不好由 tracker 判 start）＋姓名條變化
+        # （60 秒持續一致優先；未達 60 秒需邊界帶＋多格一致才切，避免雜訊）。
+        speaker_event = getattr(speakers, "turn_event", None)
+        speaker_end = speaker_event == "end"
+        speaker_start = speaker_event == "start"
         strip_boundary = False
-        if (text and role in ("chair", "unknown") and active_turn is not None
-                and screen_tracker is not None):
+        if text and active_turn is not None and screen_tracker is not None:
             try:
-                if (hasattr(screen_tracker, "boundary_near")
-                        and screen_tracker.boundary_near(segment.start)
-                        and hasattr(screen_tracker, "confirmed_name")):
+                conf = ""
+                if hasattr(screen_tracker, "confirmed_name"):
                     conf = screen_tracker.confirmed_name(segment.start) or ""
-                    if conf and conf != active_turn.get("member"):
+                smooth = ""
+                if hasattr(screen_tracker, "member_at"):
+                    smooth = screen_tracker.member_at(segment.start) or ""
+                elif hasattr(screen_tracker, "pair_at"):
+                    smooth = (screen_tracker.pair_at(segment.start)[0] or "")
+                cur = conf or ""
+                if cur and cur != active_turn.get("member"):
+                    strip_boundary = True
+                elif (smooth and smooth != active_turn.get("member")
+                      and hasattr(screen_tracker, "boundary_near")
+                      and screen_tracker.boundary_near(segment.start)):
+                    count = 2
+                    if hasattr(screen_tracker, "name_count"):
+                        count = int(screen_tracker.name_count(
+                            segment.start, smooth) or 0)
+                    if count >= 2:
                         strip_boundary = True
             except Exception:
                 pass
         if call_boundary:
             unresolved_call_pending = not bool(getattr(speakers, "member", ""))
-        if (call_boundary or speaker_end or strip_boundary) \
+        if (call_boundary or speaker_end or speaker_start or strip_boundary) \
                 and active_turn is not None:
             flush_turn()
             turn_pending = []
@@ -1345,6 +1455,7 @@ def run_pipeline(
             with timing.measure("segment_process", start_sec=segment.start):
                 handle(segment)
     flush_turn()
+    flush_due_cards(10 ** 9, force=True)
     # 014：同委員多卡合併為一張（一人一卡；只併同 member，摘要僅由該卡要點組成）
     try:
         with timing.measure("merge_cards", detail="merge_same_member_alerts"):
