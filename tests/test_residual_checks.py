@@ -157,6 +157,27 @@ class CrossCardContradictionTests(unittest.TestCase):
         self.assertEqual(nums, {"790萬筆", "480萬"})
         self.assertNotIn("70萬", nums)
 
+    def test_unanchored_card_topic_fallback_but_no_spill_to_other_numbers(self):
+        # #6 摘要改寫成「網路拍賣平臺」未寫 91APP；以該卡未被任何數字
+        # 錨定的具體關鍵詞回退。同卡 #7 已有 91APP 錨定 480 萬，不可把
+        # 91APP 外溢到 1500 萬或易遊網 70 萬。
+        cards = [
+            {"id": 6, "case": "headline", "member": "賴士葆",
+             "keywords": ["數發部", "91APP"],
+             "summary": "委員質詢網路拍賣平臺遭攻擊導致 790 萬筆資料外洩。",
+             "points": ["委員要求說明時程。"], "responders": []},
+            {"id": 7, "case": "headline", "member": "黃健豪",
+             "keywords": ["數發部", "91APP"],
+             "summary": "現行罰則上限 1500 萬，相較於 91APP 洩漏 480 萬會員。",
+             "points": ["易遊網則影響約 70 萬人。"], "responders": []},
+        ]
+        findings = detect_cross_card_contradictions(cards)
+        self.assertEqual(len(findings), 1)
+        f = findings[0]
+        self.assertEqual({f["number_a"], f["number_b"]}, {"790萬筆", "480萬"})
+        self.assertNotIn("1500萬", {f["number_a"], f["number_b"]})
+        self.assertNotIn("70萬", {f["number_a"], f["number_b"]})
+
     def test_chinese_numeric_claim_parsing_generic(self):
         card = {"id": 1, "keywords": ["91APP"], "summary": "", "points": [],
                 "responders": []}

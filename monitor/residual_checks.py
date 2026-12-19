@@ -349,11 +349,27 @@ def _detect_different_number_findings(card_infos) -> list[dict]:
     → 兩卡都標「跨卡矛盾待核對」。"""
     claims = []
     for ci in card_infos:
+        card_kws = {k for k in _keywords_of(ci["raw"])
+                    if k and k not in _GENERIC_TOPIC_KEYWORDS
+                    and len(k) >= 2}
+        card_claims = []
         for part, text in _iter_card_texts(ci["raw"]):
             for cl in extract_numeric_claims(ci["raw"], text, part):
-                claims.append({**cl, "card_id": ci["id"],
-                               "case": ci["case"],
-                               "member": ci["member"]})
+                card_claims.append({**cl, "card_id": ci["id"],
+                                    "case": ci["case"],
+                                    "member": ci["member"]})
+        # 摘要／重點若未在數字同子句寫出卡片具體主題詞（LLM 改寫成
+        # 「網路拍賣平臺」等描述），對「該卡完全沒有被任何數字 claim
+        # 明確錨定」的具體關鍵詞回退使用卡片主題；已錨定的關鍵詞不得
+        # 外溢到同卡其他數字（避免 91APP 480萬與同卡罰則 1500 萬誤配）。
+        anchored = set()
+        for c in card_claims:
+            anchored |= set(c["local_keywords"]) & card_kws
+        fallback = card_kws - anchored
+        for c in card_claims:
+            if not c["local_keywords"] and fallback:
+                c["local_keywords"] = set(fallback)
+            claims.append(c)
     findings, seen = [], set()
     for i, a in enumerate(claims):
         for b in claims[i + 1:]:
@@ -371,7 +387,7 @@ def _detect_different_number_findings(card_infos) -> list[dict]:
             if not shared:
                 continue
             ca, cb = a["card_id"], b["card_id"]
-            nums = sorted([a["display"], b["display"]])
+            nums = sorted([a["number"], b["number"]])
             key = (tuple(sorted([str(ca), str(cb)])), tuple(nums),
                    tuple(sorted(shared)))
             if key in seen:
