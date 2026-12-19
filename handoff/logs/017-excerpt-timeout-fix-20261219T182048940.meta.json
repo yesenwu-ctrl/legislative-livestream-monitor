@@ -1,0 +1,24 @@
+{
+  "returncode": 143,
+  "turns": 81,
+  "cost": 0.182717,
+  "events": 51222,
+  "reason": "max-turns 超限（81 > 80）",
+  "duration_sec": 1106.887,
+  "limits": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "json_log": "/Users/wusen/agent-bridge/logs/017-excerpt-timeout-fix-20261219T182048940/pi-events-attempt1.jsonl",
+  "stderr_log": "/Users/wusen/agent-bridge/logs/017-excerpt-timeout-fix-20261219T182048940/pi-stderr-attempt1.log",
+  "cleaned_processes": [
+    "18586:/Applications/Ollama.app/Contents/Resources/ollama runner --model qwen3.5:9b-mlx --port 62254 --ctx-size 65536"
+  ],
+  "attempt": 1,
+  "task": "017-excerpt-timeout-fix",
+  "status": "失敗",
+  "start": "2026-12-19T18:20:48.940+08:00",
+  "end": "2026-12-19T18:39:17.723+08:00",
+  "archived_prompt": "handoff/archive/017-excerpt-timeout-fix.md"
+}
