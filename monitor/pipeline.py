@@ -44,7 +44,7 @@ from .extract import (SpeakerTracker, extract_deadline,
                       mask_uncertain_units, summarize)
 from .keywords import (AlertDeduper, KeywordSet, SourceTracker,
                        apply_corrections,
-                       match_with_context, normalize)
+                       match_text, match_with_context, normalize)
 from .notify import (Alert, ConsoleNotifier, FollowUp, format_timestamp,
                      youtube_timestamp_link)
 from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
@@ -520,7 +520,8 @@ def _looks_substantive_turn(text: str) -> bool:
     if len(t) >= 80:
         return True
     if re.search(r"本席|請問|請教|救教|質詢|要求|凍結|刪減|書面報告|"
-                 r"多久|多少|為什麼|如何|有沒有|嗎|？|\?", t):
+                 r"多久|多少|為什麼|如何|有沒有|嗎|？|\?|"
+                 r"追問|詢問|想問|請說明|怎麼|進度|查核", t):
         return True
     if re.search(r"(?:有請|邀請|麻煩|請)[^。；！？]{0,20}"
                  r"(?:部長|署長|主委|局長|處長|司長|院長|主任委員)", t):
@@ -549,6 +550,72 @@ def _looks_report_start(text: str) -> bool:
 def _looks_report_end(text: str) -> bool:
     """主席宣布開始詢答或請委員發言 → 結束報告階段。"""
     return bool(_REPORT_END_RE.search(text or ""))
+
+
+# 長時間未知段：超過此秒數仍未辨識 → 觸發新輪次檢查、保留並標待核對。
+LONG_UNKNOWN_GAP = 45.0
+
+_CALL_BOUNDARY_RE = re.compile(
+    r"^(?:好[，,、\s]*)?(?:謝謝主席[，,、\s]*)?"
+    r"(?:(?:接下來|現在|再來|再|接著|我們|來)[，,、\s]*)*"
+    r"(?:請|有請|邀請|麻煩)\s*(?:我們)?[^，。；！？\n]{0,12}?"
+    r"(?:委員|召委)\s*(?:諮詢|質詢|發言|說明|繼續)")
+
+
+def _looks_like_member_call_boundary(text: str) -> bool:
+    """主席請下一位委員（含唱名被 ASR 聽壞）→ 必須切新輪次。"""
+    t = (text or "").strip()
+    if not t or len(t) > 140:
+        return False
+    return bool(_CALL_BOUNDARY_RE.search(t))
+
+
+_OTHER_AGENCIES = (
+    "工程會", "公共工程委員會", "交通部", "經濟部", "國發會", "國科會",
+    "NCC", "國家通訊傳播委員會", "內政部", "教育部", "衛福部", "文化部",
+    "農業部", "環境部", "財政部", "金管會", "海委會", "陸委會",
+)
+
+
+def _member_turn_relevance_cue(text: str, roster=None, official: str = "") -> bool:
+    """委員回合無關鍵詞命中時，是否明確在質詢本場列席機關／官員。"""
+    t = str(text or "")
+    if not t:
+        return False
+    terms: list[str] = []
+    if official:
+        terms.extend(str(official).split())
+    if roster is not None and official:
+        # 只取本場主要列席官員所屬機關／職稱，不用其他部會官員泛稱。
+        for ministry, title, name in (getattr(roster, "official_roles", None)
+                                      or []):
+            if name and name in str(official):
+                terms.extend([str(ministry or ""), str(title or ""),
+                              str(name or "")])
+    terms.extend(["數位發展部", "數位部", "數發部", "數位產業署", "數產署",
+                  "資通安全署", "資安署"])
+    hits = [x for x in dict.fromkeys(terms) if x and x in t]
+    if not hits:
+        return False
+    generic = {"部長", "署長", "副署長", "副部長", "次長", "司長", "局長",
+               "處長", "主委", "主任委員"}
+    if all(x in generic for x in hits) and any(a in t for a in _OTHER_AGENCIES):
+        return False
+    return True
+
+
+def _screen_note_for_card(note: str, evidence: dict, member: str) -> str:
+    """短暫姓名條雜訊（未達持續一致且唱名已確認）不列卡片待核對。"""
+    n = str(note or "").strip()
+    if not n:
+        return ""
+    ev = evidence or {}
+    if ev.get("strip_short_fill"):
+        return n
+    if "短暫" in n and member and not str(member).startswith(
+            ("委員（未辨識）", "待核對", "未辨識")):
+        return ""
+    return n
 
 
 def run_pipeline(
@@ -599,6 +666,12 @@ def run_pipeline(
     active_turn: dict | None = None
     turn_pending: list[dict] = []
     report_phase = False
+    unknown_run_start: float | None = None
+    unknown_run_end: float | None = None
+    unknown_run_ids: list[int] = []
+    pending_review_id: int | None = None
+    unknown_run_marked = False
+    unresolved_call_pending = False
     next_ivod_poll = 0.0
     timing_mode = ("replay_compressed" if replay_segments is not None
                    else "live")
@@ -715,6 +788,20 @@ def run_pipeline(
                 evidence=__import__("json").dumps(
                     turn.get("evidence") or {}, ensure_ascii=False))
         substantive = _looks_substantive_turn(context_plain)
+        fallback_ctx = bool(
+            role == "member" and not turn.get("alerted") and context_plain
+            and substantive and not report_phase
+            and _member_turn_relevance_cue(context_plain, roster, official))
+        if fallback_ctx:
+            turn["alerted"] = True
+            turn["level"] = "yellow"
+            turn["source"] = "fallback_context"
+            turn["reason"] = "委員質詢本署業務（無關鍵詞命中，上下文保留）"
+            turn["keywords"] = ["本署業務"]
+            turn["divisions"] = []
+            turn["alert_segment_id"] = (turn.get("first_segment_id")
+                                        or turn.get("alert_segment_id"))
+            turn["first_display"] = context_plain
         should_card = bool(role == "member" and turn.get("alerted")
                            and context_plain and substantive)
         if (role == "member" and turn.get("alerted") and context_plain
@@ -845,6 +932,9 @@ def run_pipeline(
 
     def handle(segment: Segment) -> None:
         nonlocal previous_text, pending, active_turn, turn_pending, report_phase
+        nonlocal unknown_run_start, unknown_run_end, unknown_run_ids
+        nonlocal pending_review_id, unknown_run_marked
+        nonlocal unresolved_call_pending
         if pending and segment.start > pending["deadline"]:
             flush_followup(segment.start)
         poll_ivod(segment.start)
@@ -898,6 +988,35 @@ def run_pipeline(
             turn_pending = []
         if report_phase:
             role = "report"
+        if unresolved_call_pending and getattr(speakers, "member", ""):
+            unresolved_call_pending = False
+        call_boundary = bool(text and _looks_like_member_call_boundary(text))
+        if (unresolved_call_pending and role == "chair"
+                and text and not call_boundary
+                and not _looks_procedural(text)):
+            # 主席唱名失敗後，下一段不可當成主席本人質詢（保留未辨識待核對）
+            role = "unknown"
+            fields["member"] = "委員（未辨識）"
+        raw_role = role
+        raw_unknown = bool(
+            raw_role == "unknown" and text and not report_phase
+            and not _looks_procedural(text))
+        if raw_unknown:
+            if unknown_run_start is None:
+                unknown_run_start = segment.start
+                unknown_run_ids = []
+                unknown_run_marked = False
+                pending_review_id = None
+            unknown_run_end = segment.end
+            long_unknown = (
+                unknown_run_end - unknown_run_start >= LONG_UNKNOWN_GAP)
+        else:
+            unknown_run_start = None
+            unknown_run_end = None
+            unknown_run_ids = []
+            unknown_run_marked = False
+            pending_review_id = None
+            long_unknown = False
         fields["screen_note"] = ""
         evidence = {}
         # 影像姓名條與唱名仲裁（identity 內部已走姓名條 60 秒一致優先；
@@ -957,9 +1076,63 @@ def run_pipeline(
                 evidence = {"voice": voice_member, "role": "chair"}
             elif text and role == "official":
                 evidence = {"voice": voice_member, "role": "official"}
+        # 短暫姓名條多格命中不可切斷進行中委員回合（以回合委員優先）。
+        if (raw_role == "unknown" and active_turn is not None and text
+                and evidence.get("strip_short_fill")
+                and not call_boundary
+                and (segment.start - active_turn.get("last_sec", segment.start))
+                <= 90.0 and not _looks_procedural(text)):
+            fields["member"] = active_turn.get("member") or fields.get("member")
+            role = "member"
+            evidence = dict(evidence or {})
+            evidence.pop("strip_short_fill", None)
+            evidence["role"] = "member"
+            evidence["note"] = "回合續行沿用進行中委員（忽略短暫姓名條）"
+            fields["screen_note"] = ""
+        # 委員回合不因同一段／前段的官員回覆文字被 agency_report 降級：
+        # 沒有聲紋分離時，委員質詢回合內常夾官員回應，仍應以委員角色通報。
+        if role == "member" and text and match is not None \
+                and match.level != "red":
+            _rank = {"none": 0, "green": 1, "yellow": 2, "red": 3}
+            raw_m = match_text(text, keywords, apply_agency=False)
+            chosen_m = raw_m
+            if previous_text and raw_m.level != "red":
+                comb_m = match_text(previous_text + " " + text, keywords,
+                                    apply_agency=False)
+                if _rank.get(comb_m.level, 0) > _rank.get(raw_m.level, 0):
+                    chosen_m = comb_m
+            if _rank.get(chosen_m.level, 0) > _rank.get(match.level, 0):
+                match = chosen_m
+                match.source = "questioning"
+                match.reason = (match.reason or "委員回合不因官員回覆降級")
+
+        # 主席唱名（含唱名被聽壞）／姓名條持續換人 → 新輪次檢查。
+        speaker_end = getattr(speakers, "turn_event", None) == "end"
+        strip_boundary = False
+        if (text and role in ("chair", "unknown") and active_turn is not None
+                and screen_tracker is not None):
+            try:
+                if (hasattr(screen_tracker, "boundary_near")
+                        and screen_tracker.boundary_near(segment.start)
+                        and hasattr(screen_tracker, "confirmed_name")):
+                    conf = screen_tracker.confirmed_name(segment.start) or ""
+                    if conf and conf != active_turn.get("member"):
+                        strip_boundary = True
+            except Exception:
+                pass
+        if call_boundary:
+            unresolved_call_pending = not bool(getattr(speakers, "member", ""))
+        if (call_boundary or speaker_end or strip_boundary) \
+                and active_turn is not None:
+            flush_turn()
+            turn_pending = []
+
         # 同一委員質詢回合中，ASR/唱名暫失身分（role=unknown）：
-        # 若距本回合最後一段不遠且非程序句，沿用進行中委員，避免誤記未辨識。
+        # 短空窗沿用進行中委員；長未知段保留原文，無進行中回合時標待核對，
+        # 有進行中回合則先沿用並記錄查核（後續換人由主席唱名／姓名條切輪）。
         if (role == "unknown" and active_turn is not None and text
+                and not call_boundary and not speaker_end
+                and not strip_boundary
                 and (segment.start - active_turn.get("last_sec", segment.start))
                 <= 90.0 and not _looks_procedural(text)):
             fields["member"] = (active_turn.get("member")
@@ -968,6 +1141,13 @@ def run_pipeline(
             evidence = dict(evidence or {})
             evidence["role"] = "member"
             evidence["note"] = "回合續行沿用進行中委員"
+        elif raw_unknown and long_unknown and role not in (
+                "member", "official", "report"):
+            role = "unknown"
+            fields["member"] = "待核對（未辨識）"
+            fields["screen_note"] = "【待核對】長時間未辨識段已保留"
+            evidence = dict(evidence or {})
+            evidence["long_unknown_retained"] = True
         fields["identity_evidence"] = evidence
         if not fields.get("screen_note"):
             fields["screen_note"] = ""
@@ -987,6 +1167,30 @@ def run_pipeline(
                 source=match.source if match else "unknown",
                 member=fields["member"] or None, suspect=suspect)
         stats["segments"] += 1
+        if raw_unknown and role == "unknown":
+            unknown_run_ids.append(segment_id)
+            if long_unknown:
+                if not unknown_run_marked:
+                    store.mark_segments_member(unknown_run_ids,
+                                               "待核對（未辨識）")
+                    unknown_run_marked = True
+                if pending_review_id is None:
+                    pending_review_id = store.record_committee_turn(
+                        session_id, "待核對（未辨識）", "unknown",
+                        unknown_run_start, unknown_run_end,
+                        reason="pending_review_unknown_retained",
+                        evidence=__import__("json").dumps(
+                            {"retained_segments": len(unknown_run_ids)},
+                            ensure_ascii=False))
+                else:
+                    store.update_committee_turn(
+                        pending_review_id, end=unknown_run_end,
+                        reason="pending_review_unknown_retained")
+        elif raw_unknown and long_unknown and not unknown_run_marked:
+            # 進行中委員回合的長時間未知段：原文保留在該回合，另記查核。
+            record_suppressed(unknown_run_start, fields.get("member") or "",
+                              role, None, "pending_review_long_unknown_in_turn")
+            unknown_run_marked = True
         m_now = fields.get("member") or ""
         thanked = getattr(speakers, "just_thanked", None)
         if thanked:
@@ -1019,6 +1223,7 @@ def run_pipeline(
                     "level": "none", "source": "unknown", "reason": "",
                     "request": "", "deadline": "", "screen_note": "",
                     "alerted": False, "alert_segment_id": None,
+                    "first_segment_id": segment_id,
                     "first_display": "", "evidence": evidence,
                 }
             # 同一委員中間夾的未辨識/主席段：併回同一回合的文字脈絡
@@ -1028,8 +1233,10 @@ def run_pipeline(
                                                  p["display"]))
             turn_pending = []
             active_turn["last_sec"] = segment.end
-            if fields.get("screen_note"):
-                active_turn["screen_note"] = fields["screen_note"]
+            _card_note = _screen_note_for_card(
+                fields.get("screen_note"), evidence, fields.get("member"))
+            if _card_note:
+                active_turn["screen_note"] = _card_note
             if fields.get("request"):
                 active_turn["request"] = fields["request"]
             if fields.get("deadline"):
@@ -1050,8 +1257,10 @@ def run_pipeline(
             if active_turn is not None:
                 active_turn["last_sec"] = segment.end
                 active_turn["texts"].append((segment.start, display))
-                if fields.get("screen_note"):
-                    active_turn["screen_note"] = fields["screen_note"]
+                _card_note = _screen_note_for_card(
+                    fields.get("screen_note"), evidence, fields.get("member"))
+                if _card_note:
+                    active_turn["screen_note"] = _card_note
                 if pending and pending.get("member") == active_turn.get("member") \
                         and is_official(text):
                     bullet = summarize(text, None, limit=70)
@@ -1136,6 +1345,14 @@ def run_pipeline(
             with timing.measure("segment_process", start_sec=segment.start):
                 handle(segment)
     flush_turn()
+    # 014：同委員多卡合併為一張（一人一卡；只併同 member，摘要僅由該卡要點組成）
+    try:
+        with timing.measure("merge_cards", detail="merge_same_member_alerts"):
+            merged_cards = store.merge_same_member_alerts(session_id)
+        stats["merged_cards"] = len(merged_cards or [])
+    except Exception as exc:
+        import sys as _sys
+        print(f"[警告] 同人多卡合併失敗：{exc!r}", file=_sys.stderr)
     # 006/010：跨卡數字矛盾比對（方向相反＋同主題不同數字）
     try:
         from .residual_checks import (cross_card_annotations,

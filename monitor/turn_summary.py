@@ -124,26 +124,35 @@ def update_alert_summaries(store, session_id: int,
         "SELECT start_sec, text, member FROM segments"
         " WHERE session_id = ? ORDER BY start_sec", (session_id,)).fetchall()
     alerts = store.conn.execute(
-        "SELECT id, start_sec, keywords, member FROM alerts"
+        "SELECT id, start_sec, keywords, member, text FROM alerts"
         " WHERE session_id = ? ORDER BY start_sec", (session_id,)).fetchall()
     updated = 0
-    for aid, start, kws, member in alerts:
+    for aid, start, kws, member, alert_text in alerts:
         keywords = json.loads(kws or "[]")
+        # 摘要只依該卡自己的逐字稿段落（alerts.text）；沒有才退回時間窗，
+        # 且時間窗只收同委員或未標段落，避免跨段／跨委員張冠李戴。
+        own_text = _fix_names(str(alert_text or "").strip())
         if not member:
             from .extract import summarize as rule
-            parts = [r[1] for r in seg_rows
-                     if start - window_before <= r[0] <= start + window_after]
-            text = _fix_names(" ".join(parts))
+            if own_text:
+                text = own_text
+            else:
+                parts = [r[1] for r in seg_rows
+                         if start - window_before <= r[0] <= start + window_after]
+                text = _fix_names(" ".join(parts))
             store.conn.execute(
                 "UPDATE alerts SET summary = ? WHERE id = ?",
                 ("（主席／議事段）" + (rule(text, keywords) or "無委員質詢"),
                  aid))
             updated += 1
             continue
-        parts = [r[1] for r in seg_rows
-                 if start - window_before <= r[0] <= start + window_after
-                 and (r[2] == member or not r[2])]
-        text = " ".join(parts)
+        if own_text:
+            text = own_text
+        else:
+            parts = [r[1] for r in seg_rows
+                     if start - window_before <= r[0] <= start + window_after
+                     and (r[2] == member or not r[2])]
+            text = _fix_names(" ".join(parts))
         summary = summarize_turn({"text": text, "member": member}, keywords)
         store.conn.execute("UPDATE alerts SET summary = ? WHERE id = ?",
                            (summary, aid))

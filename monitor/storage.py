@@ -162,6 +162,17 @@ class Store:
         self.conn.commit()
         return cur.rowcount
 
+    def mark_segments_member(self, seg_ids: list[int], member: str) -> int:
+        """保留原文，只把指定段落標成待核對／指定委員。"""
+        if not seg_ids or not member:
+            return 0
+        q = ",".join("?" for _ in seg_ids)
+        cur = self.conn.execute(
+            f"UPDATE segments SET member = ? WHERE id IN ({q})",
+            (member, *seg_ids))
+        self.conn.commit()
+        return cur.rowcount
+
     def suspect_segments(self, session_id: int) -> list[tuple]:
         """疑似 ASR 幻聽（重複迴圈/黑名單句）的段落，供會後核對清單。"""
         return self.conn.execute(
@@ -315,6 +326,69 @@ class Store:
              json.dumps(keywords or [], ensure_ascii=False), reason))
         self.conn.commit()
         return int(cur.lastrowid)
+
+    def merge_same_member_alerts(self, session_id: int) -> list[dict]:
+        """同委員多張提醒卡合併為一張（一人一卡；只併同 member）。"""
+        from .alert_format import merge_same_member_cards
+        rows = self.conn.execute(
+            "SELECT id, member, start_sec, keywords, divisions, text,"
+            " youtube_link, source, reason, request, deadline, summary,"
+            " points, responders, structured_source, fallback_reason,"
+            " cross_card_flags FROM alerts WHERE session_id = ?"
+            " ORDER BY start_sec, id", (session_id,)).fetchall()
+        cols = ("id", "member", "start_sec", "keywords", "divisions", "text",
+                "youtube_link", "source", "reason", "request", "deadline",
+                "summary", "points", "responders", "structured_source",
+                "fallback_reason", "cross_card_flags")
+        by_member: dict[str, list[dict]] = {}
+        for row in rows:
+            card = dict(zip(cols, row))
+            member = str(card.get("member") or "").strip()
+            if not member or "未辨識" in member or "待核對" in member \
+                    or "主席" in member or "官員" in member:
+                continue
+            by_member.setdefault(member, []).append(card)
+        merged_log = []
+        for member, group in by_member.items():
+            if len(group) < 2:
+                continue
+            merged = merge_same_member_cards(group)
+            old_ids = [int(c["id"]) for c in group]
+            primary = old_ids[0]
+            extra = [i for i in old_ids[1:]]
+            self.conn.execute(
+                "UPDATE alerts SET start_sec = ?, keywords = ?, divisions = ?,"
+                " text = ?, source = ?, reason = ?, request = ?, deadline = ?,"
+                " summary = ?, points = ?, responders = ?,"
+                " structured_source = ?, fallback_reason = ? WHERE id = ?",
+                (merged.get("start_sec"), json.dumps(
+                    merged.get("keywords") or [], ensure_ascii=False),
+                 json.dumps(merged.get("divisions") or [], ensure_ascii=False),
+                 merged.get("text") or "", merged.get("source") or "unknown",
+                 merged.get("reason") or "",
+                 merged.get("request") or "", merged.get("deadline") or "",
+                 merged.get("summary") or "",
+                 json.dumps(merged.get("points") or [], ensure_ascii=False),
+                 json.dumps(merged.get("responders") or [], ensure_ascii=False),
+                 merged.get("structured_source") or "",
+                 merged.get("fallback_reason") or "", primary))
+            if extra:
+                q = ",".join("?" for _ in extra)
+                self.conn.execute(
+                    f"UPDATE committee_turns SET card_id = ?,"
+                    f" card_start_sec = COALESCE(card_start_sec, ?)"
+                    f" WHERE card_id IN ({q})",
+                    (primary, merged.get("start_sec"), *extra))
+                self.conn.execute(
+                    f"UPDATE line_pushes SET alert_id = ?"
+                    f" WHERE alert_id IN ({q})", (primary, *extra))
+                self.conn.execute(
+                    f"DELETE FROM alerts WHERE id IN ({q})", extra)
+            merged_log.append({"member": member, "merged_ids": old_ids,
+                               "primary": primary,
+                               "points": len(merged.get("points") or [])})
+        self.conn.commit()
+        return merged_log
 
     def reconcile_committee_turns(self, session_id: int) -> dict:
         """會後輪次與卡片自動對帳：未綁卡的委員輪次以同委員時間窗補綁，

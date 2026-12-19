@@ -16,7 +16,8 @@ import re
 
 from .ivod_speech import arbitrate_priority
 
-UNKNOWN = ("", "主席", "委員（未辨識）", "未辨識")
+UNKNOWN = ("", "主席", "委員（未辨識）", "未辨識", "待核對", "待核對（未辨識）")
+SHORT_STRIP_FILL_READS = 3
 
 # 常見主管機關（供機關名護欄與列席名單比對；來源：關鍵詞表＋立法院常用機關）
 KNOWN_AGENCIES = (
@@ -112,7 +113,21 @@ class IdentityLock:
         # 並標【待核對】，由 pipeline 抑制質詢卡（不產假卡）。
         if strip_smooth:
             evidence["strip_short"] = strip_smooth
+            count = 0
+            try:
+                if hasattr(self.strip, "name_count"):
+                    count = int(self.strip.name_count(t, strip_smooth) or 0)
+            except Exception:
+                count = 0
             if voice in UNKNOWN:
+                # 姓名條與 IVOD 互補：無 IVOD／唱名時，60 秒窗內同一姓名
+                # 多格一致（>=3 格）才補位，並保留【待核對】不假裝已鎖定。
+                if count >= SHORT_STRIP_FILL_READS:
+                    evidence["strip_short_fill"] = True
+                    return strip_smooth, (
+                        f"【待核對】姓名條多格一致補位：{strip_smooth}"
+                        f"（{count}格，未達60秒持續一致，保留待核對）"
+                    ), evidence
                 return voice, (
                     f"【待核對】姓名條短暫命中：{strip_smooth}"
                     "（未達60秒持續一致，無IVOD名單或主席唱名佐證，不鎖定身分）"
