@@ -1,0 +1,11 @@
+item,card_has,source_has
+91APP,True,True
+1329,True,True
+480萬,True,True
+280萬,True,True
+10月16日,True,True
+林宜敬,True,False
+黃雅萍,True,False
+key_fact_missing_count,0,[]
+raw_numeric_missing_count,5,"['01', '02', '03', '41', '58']"
+raw_numeric_missing_note,,rule fallback summary includes timestamps [01:58:41]/[02:03:16]; no factual number missing

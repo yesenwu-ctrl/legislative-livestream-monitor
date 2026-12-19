@@ -1,0 +1,448 @@
+{
+  "task": "016-push-merge-verify",
+  "status": "待評分",
+  "task_start_ms": 1797672630229,
+  "task_started_at": "2026-12-19T17:30:30.229+08:00",
+  "main_commit_before": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_commit_pushed": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "push_start_ms": 1797672668724,
+  "push_end_ms": 1797672670771,
+  "push_duration_ms": 2047,
+  "remote_verified_ms": 1797672709359,
+  "remote_main_after_fetch": "ceada7efc51fd7c527d00ee794b463649a1c274f",
+  "settings": {
+    "worktree_branch": "handoff-task/016-push-merge-verify",
+    "code_equals_pushed_main": true,
+    "python": "/Users/wusen/Desktop/立法院直播專案/.venv/bin/python",
+    "llm": "Gemini 429 -> Ollama qwen3.5:9b-mlx (127.0.0.1:11434)",
+    "qwen4_used": false,
+    "llama_server_started": false,
+    "blindtest_rerun": false
+  },
+  "tests": {
+    "attempts": [
+      {
+        "name": "wrong_interpreter",
+        "status": "fail_env",
+        "start_ms": 1797672720625,
+        "end_ms": 1797672731928,
+        "result": "Ran 151 tests failures=1 errors=13 missing deps"
+      },
+      {
+        "name": "timeout_300s",
+        "status": "timeout",
+        "start_ms": 1797672766921,
+        "end_ms": 1797673066921,
+        "result": "harness timeout 300s no summary"
+      },
+      {
+        "name": "final",
+        "status": "pass",
+        "start_ms": 1797673078917,
+        "end_ms": 1797673336666,
+        "duration_ms": 257749,
+        "result": "Ran 326 tests in 257.316s OK"
+      }
+    ]
+  },
+  "runs_1118": [
+    {
+      "tag": "r1",
+      "run_start_ms": 1797673805119,
+      "run_end_ms": 1797674255164,
+      "duration_ms": 450045,
+      "alerts": 9,
+      "card_counts": {
+        "萬美玲": 1,
+        "洪孟楷": 1,
+        "林俊憲": 1,
+        "許智傑": 1,
+        "邱若華": 1,
+        "賴士葆": 1,
+        "黃健豪": 1,
+        "李昆澤": 1,
+        "王安祥": 1
+      },
+      "points_dist": {
+        "1": 2,
+        "3": 1,
+        "4": 4,
+        "5": 2
+      },
+      "sources": {
+        "規則式": 5,
+        "LLM／Ollama（qwen3.5:9b-mlx）": 4
+      },
+      "unidentified": 32,
+      "unidentified_rate": 0.0492,
+      "turns": 15,
+      "extra_cards": [],
+      "missing_cards": [],
+      "flags_rows": 4,
+      "correct_flags": 0,
+      "false_flags": 4,
+      "flags": [
+        {
+          "alert_id": 6,
+          "member": "賴士葆",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #7 黃健豪「資安法現行處罰上限為 1500 萬，但 91APP 等 480 萬會員平臺每戶個資賠償僅約 3 元總額可達億級單位。」數字不一致（500元 vs 3元；共同關鍵詞 91app）"
+        },
+        {
+          "alert_id": 6,
+          "member": "賴士葆",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #7 黃健豪「資安法現行處罰上限為 1500 萬，但 91APP 等 480 萬會員平臺每戶個資賠償僅約 3 元總額可達億級單位。」數字不一致（2億元 vs 1億；共同關鍵詞 91app）"
+        },
+        {
+          "alert_id": 7,
+          "member": "黃健豪",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #6 賴士葆「資通安全署回應表示其權責限於網路空間自動安全，實體間諜行為非調查範圍；針對資料外洩，依據個資法提供每人500元至最高2億元賠償機制。」數字不一致（3元 vs 500元；共同關鍵詞 91app）"
+        },
+        {
+          "alert_id": 7,
+          "member": "黃健豪",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #6 賴士葆「資通安全署回應表示其權責限於網路空間自動安全，實體間諜行為非調查範圍；針對資料外洩，依據個資法提供每人500元至最高2億元賠償機制。」數字不一致（1億 vs 2億元；共同關鍵詞 91app）"
+        }
+      ],
+      "timing": {
+        "rows": 1990,
+        "complete": 1990,
+        "rate": 1.0,
+        "actions": {
+          "identity": 651,
+          "persist_segment": 651,
+          "segment_process": 651,
+          "turn_end": 9,
+          "structured": 9,
+          "persist_card": 9,
+          "notify": 9,
+          "merge_cards": 1
+        }
+      },
+      "pass_criteria": {
+        "one_card_9_of_9": true,
+        "fake_cards_0": true,
+        "contradiction_correct_zero_false": false,
+        "unidentified_lt_8pct": true,
+        "timing_complete": true
+      },
+      "overall_pass": false
+    },
+    {
+      "tag": "r2",
+      "run_start_ms": 1797674507213,
+      "run_end_ms": 1797674931650,
+      "duration_ms": 424437,
+      "alerts": 9,
+      "card_counts": {
+        "萬美玲": 1,
+        "洪孟楷": 1,
+        "林俊憲": 1,
+        "許智傑": 1,
+        "邱若華": 1,
+        "賴士葆": 1,
+        "黃健豪": 1,
+        "李昆澤": 1,
+        "王安祥": 1
+      },
+      "points_dist": {
+        "1": 2,
+        "2": 1,
+        "3": 1,
+        "4": 4,
+        "5": 1
+      },
+      "sources": {
+        "規則式": 5,
+        "LLM／Ollama（qwen3.5:9b-mlx）": 4
+      },
+      "unidentified": 32,
+      "unidentified_rate": 0.0492,
+      "turns": 15,
+      "extra_cards": [],
+      "missing_cards": [],
+      "flags_rows": 2,
+      "correct_flags": 2,
+      "false_flags": 0,
+      "flags": [
+        {
+          "alert_id": 6,
+          "member": "賴士葆",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #7 黃健豪「91APP 外洩事件受影響會員數約 480 萬人，易遊網約 70 萬人，罰則上限設定為 1500 萬臺幣。」數字不一致（790萬筆 vs 480萬人；共同關鍵詞 91app）"
+        },
+        {
+          "alert_id": 7,
+          "member": "黃健豪",
+          "flag": "跨卡矛盾待核對（同主題不同數字）：與 #6 賴士葆「這個總共790萬筆的資料開價2997美元不到3千塊美金啦以臺幣1塊錢對32塊錢比每一筆不到0.01的一分。」數字不一致（480萬人 vs 790萬筆；共同關鍵詞 91app）"
+        }
+      ],
+      "timing": {
+        "rows": 1990,
+        "complete": 1990,
+        "rate": 1.0,
+        "actions": {
+          "identity": 651,
+          "persist_segment": 651,
+          "segment_process": 651,
+          "turn_end": 9,
+          "structured": 9,
+          "persist_card": 9,
+          "notify": 9,
+          "merge_cards": 1
+        }
+      },
+      "pass_criteria": {
+        "one_card_9_of_9": true,
+        "fake_cards_0": true,
+        "contradiction_correct_zero_false": true,
+        "unidentified_lt_8pct": true,
+        "timing_complete": true
+      },
+      "overall_pass": true
+    }
+  ],
+  "runs_91app": [
+    {
+      "tag": "a1",
+      "run_start_ms": 1797674274844,
+      "run_end_ms": 1797674330033,
+      "duration_ms": 55189,
+      "alerts": 1,
+      "source": "規則式",
+      "points": 4,
+      "responders": 2,
+      "facts": {
+        "91APP": [
+          true,
+          true
+        ],
+        "1329": [
+          true,
+          true
+        ],
+        "480萬": [
+          true,
+          true
+        ],
+        "280萬": [
+          true,
+          true
+        ],
+        "10月16日": [
+          true,
+          true
+        ],
+        "林宜敬": [
+          true,
+          false
+        ],
+        "黃雅萍": [
+          true,
+          false
+        ]
+      },
+      "key_fact_missing": [],
+      "raw_numeric_missing": [
+        "01",
+        "02",
+        "03",
+        "41",
+        "58"
+      ],
+      "raw_numeric_missing_note": "rule fallback summary includes timestamps [01:58:41]/[02:03:16]; no factual number missing",
+      "timing": {
+        "rows": 134,
+        "complete": 134,
+        "rate": 1.0,
+        "actions": {
+          "identity": 43,
+          "persist_segment": 43,
+          "segment_process": 43,
+          "turn_end": 1,
+          "structured": 1,
+          "persist_card": 1,
+          "notify": 1,
+          "merge_cards": 1
+        }
+      },
+      "overall_pass": true
+    },
+    {
+      "tag": "a2",
+      "run_start_ms": 1797674330336,
+      "run_end_ms": 1797674385513,
+      "duration_ms": 55177,
+      "alerts": 1,
+      "source": "規則式",
+      "points": 4,
+      "responders": 2,
+      "facts": {
+        "91APP": [
+          true,
+          true
+        ],
+        "1329": [
+          true,
+          true
+        ],
+        "480萬": [
+          true,
+          true
+        ],
+        "280萬": [
+          true,
+          true
+        ],
+        "10月16日": [
+          true,
+          true
+        ],
+        "林宜敬": [
+          true,
+          false
+        ],
+        "黃雅萍": [
+          true,
+          false
+        ]
+      },
+      "key_fact_missing": [],
+      "raw_numeric_missing": [
+        "01",
+        "02",
+        "03",
+        "41",
+        "58"
+      ],
+      "raw_numeric_missing_note": "rule fallback summary includes timestamps [01:58:41]/[02:03:16]; no factual number missing",
+      "timing": {
+        "rows": 134,
+        "complete": 134,
+        "rate": 1.0,
+        "actions": {
+          "identity": 43,
+          "persist_segment": 43,
+          "segment_process": 43,
+          "turn_end": 1,
+          "structured": 1,
+          "persist_card": 1,
+          "notify": 1,
+          "merge_cards": 1
+        }
+      },
+      "overall_pass": true
+    },
+    {
+      "tag": "a3",
+      "run_start_ms": 1797674385748,
+      "run_end_ms": 1797674440937,
+      "duration_ms": 55189,
+      "alerts": 1,
+      "source": "規則式",
+      "points": 4,
+      "responders": 2,
+      "facts": {
+        "91APP": [
+          true,
+          true
+        ],
+        "1329": [
+          true,
+          true
+        ],
+        "480萬": [
+          true,
+          true
+        ],
+        "280萬": [
+          true,
+          true
+        ],
+        "10月16日": [
+          true,
+          true
+        ],
+        "林宜敬": [
+          true,
+          false
+        ],
+        "黃雅萍": [
+          true,
+          false
+        ]
+      },
+      "key_fact_missing": [],
+      "raw_numeric_missing": [
+        "01",
+        "02",
+        "03",
+        "41",
+        "58"
+      ],
+      "raw_numeric_missing_note": "rule fallback summary includes timestamps [01:58:41]/[02:03:16]; no factual number missing",
+      "timing": {
+        "rows": 134,
+        "complete": 134,
+        "rate": 1.0,
+        "actions": {
+          "identity": 43,
+          "persist_segment": 43,
+          "segment_process": 43,
+          "turn_end": 1,
+          "structured": 1,
+          "persist_card": 1,
+          "notify": 1,
+          "merge_cards": 1
+        }
+      },
+      "overall_pass": true
+    }
+  ],
+  "aborted_1118": {
+    "tag": "aborted420s",
+    "reason": "harness timeout 420s",
+    "start_ms": 1797673363169,
+    "end_ms": 1797673783169
+  },
+  "summary": {
+    "tests_pass": true,
+    "1118_completed_runs": 2,
+    "1118_pass_listed_criteria": 1,
+    "1118_fail": 1,
+    "91app_runs": 3,
+    "91app_key_fact_diff0": 3,
+    "91app_source_all_rule_fallback": true,
+    "stability_note": "Ollama qwen3.5:9b-mlx calls repeatedly exceeded 55s structured budget causing rule fallback; 1118 unstable across runs"
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1990,
+      "complete": 1990,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9,
+        "merge_cards": 1
+      }
+    },
+    "timing-91app.csv": {
+      "rows": 134,
+      "complete": 134,
+      "rate": 1.0,
+      "actions": {
+        "identity": 43,
+        "persist_segment": 43,
+        "segment_process": 43,
+        "turn_end": 1,
+        "structured": 1,
+        "persist_card": 1,
+        "notify": 1,
+        "merge_cards": 1
+      }
+    }
+  }
+}
