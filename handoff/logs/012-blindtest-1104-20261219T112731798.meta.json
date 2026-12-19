@@ -1,0 +1,39 @@
+{
+  "task": "012-blindtest-1104",
+  "status": "待評分",
+  "start": "2026-12-19T11:27:31.798+08:00",
+  "end": "2026-12-19T12:25:20.004+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 2,
+  "returncode": 0,
+  "turns": 35,
+  "cost_usd": 0.063746,
+  "duration_sec": 488.301,
+  "main_sha_before": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_sha_after": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/012-blindtest-1104",
+  "task_branch": "handoff-task/012-blindtest-1104",
+  "outbox_files": [
+    "012-blindtest-1104/actions.csv",
+    "012-blindtest-1104/cards-1104.md",
+    "012-blindtest-1104/cross-card-flags.csv",
+    "012-blindtest-1104/report.md",
+    "012-blindtest-1104/run-metrics.json",
+    "012-blindtest-1104/suppressed-1104.csv",
+    "012-blindtest-1104/timing.csv",
+    "012-blindtest-1104/turns-1104.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/012-blindtest-1104-20261219T112731798-pi-events-attempt1.jsonl",
+    "handoff/logs/012-blindtest-1104-20261219T112731798-pi-events-attempt2.jsonl",
+    "handoff/logs/012-blindtest-1104-20261219T112731798-pi-stderr-attempt1.log",
+    "handoff/logs/012-blindtest-1104-20261219T112731798-pi-stderr-attempt2.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
