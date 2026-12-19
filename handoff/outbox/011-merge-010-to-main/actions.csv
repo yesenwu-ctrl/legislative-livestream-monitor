@@ -7,3 +7,4 @@ prepare_regression_scripts,1797644236130,1797644277057,40927,2026-12-19T09:37:16
 run_91app_new_main,1797644277057,1797644310110,33053,2026-12-19T09:37:57.057+08:00,2026-12-19T09:38:30.110+08:00,"91APP 正式路徑基準重跑（新 main 66189dc, structured, Ollama qwen3.5:9b-mlx）"
 run_1118_production_regression_new_main,1797644319426,1797645764037,1444611,2026-12-19T09:38:39.426+08:00,2026-12-19T10:02:44.037+08:00,2026-11-18 651 段回放＋真實姓名條 OCR（3 秒步進 2871 格）＋IVOD 嘗試＋structured（新 main 66189dc）
 write_final_outbox,1797645764037,1797645875121,111084,2026-12-19T10:02:44.037+08:00,2026-12-19T10:04:35.121+08:00,生成 011 outbox（report/cards/91app-check/run-metrics/timing/actions/suppressed/turns）
+commit_outbox_to_task_branch,1797645893870,1797645895921,2051,2026-12-19T10:04:53.870+08:00,2026-12-19T10:04:55.921+08:00,commit 011 outbox 至 handoff-task/011 分支並 push（main 不含 handoff/outbox）
