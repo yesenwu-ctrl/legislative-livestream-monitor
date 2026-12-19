@@ -1,0 +1,40 @@
+{
+  "task": "010-identity-contradiction-fix",
+  "status": "待評分",
+  "start": "2026-12-19T08:37:01.664+08:00",
+  "end": "2026-12-19T09:23:51.513+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 73,
+  "cost_usd": 0.133871,
+  "duration_sec": 2806.977,
+  "main_sha_before": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "main_sha_after": "64da6b9b041a5e481d2cddab95ea5a4b9e1cdc9a",
+  "worktree": "/Users/wusen/agent-bridge/worktrees/010-identity-contradiction-fix",
+  "task_branch": "handoff-task/010-identity-contradiction-fix",
+  "outbox_files": [
+    "010-identity-contradiction-fix/91app-check.csv",
+    "010-identity-contradiction-fix/actions.csv",
+    "010-identity-contradiction-fix/cards-1118-main.md",
+    "010-identity-contradiction-fix/cards-91app.md",
+    "010-identity-contradiction-fix/cross-card-flags.csv",
+    "010-identity-contradiction-fix/report.md",
+    "010-identity-contradiction-fix/run-metrics.json",
+    "010-identity-contradiction-fix/suppressed-1118.csv",
+    "010-identity-contradiction-fix/timing-91app.csv",
+    "010-identity-contradiction-fix/timing.csv",
+    "010-identity-contradiction-fix/turns-1118.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/010-identity-contradiction-fix-20261219T083701664-pi-events-attempt1.jsonl",
+    "handoff/logs/010-identity-contradiction-fix-20261219T083701664-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}
