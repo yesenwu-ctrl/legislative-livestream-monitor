@@ -171,23 +171,28 @@ def arbitrate_priority(ivod_speaking: str, strip_confirmed: str,
                        boundary: bool = False) -> tuple[str, str]:
     """質詢者仲裁優先序：IVOD 名單 > 姓名條持續一致 > 唱名。
 
-    交界保護帶內 IVOD 訊號不單獨修正（每分鐘更新誤差），
-    衝突標【待核對】記錄三方證據。
+    019 錯標防護：姓名條與 IVOD 名單同時存在且不一致時，不硬選其中一方，
+    回傳空身分並標【待核對】保留兩方證據；交界保護帶內 IVOD 亦不單獨修正。
     """
     voice = (voice_member or "").strip()
-    if ivod_speaking and not boundary:
-        if voice and voice != ivod_speaking:
-            return ivod_speaking, (
-                f"IVOD發言名單修正：唱名{voice}→發言中{ivod_speaking}")
-        return ivod_speaking, f"IVOD發言名單佐證：{ivod_speaking}發言中"
-    if strip_confirmed:
-        if voice and voice != strip_confirmed:
-            return strip_confirmed, (
-                f"姓名條連續一致修正：唱名{voice}→畫面{strip_confirmed}")
-        return strip_confirmed, f"姓名條佐證一致：{strip_confirmed}"
-    if ivod_speaking and boundary and voice and voice != ivod_speaking:
+    ivod = (ivod_speaking or "").strip()
+    strip = (strip_confirmed or "").strip()
+    if ivod and strip and ivod != strip:
+        return "", (f"【待核對】姓名條與IVOD名單不一致：IVOD={ivod}／"
+                    f"姓名條={strip}（唱名={voice or '—'}，不硬標）")
+    if ivod and not boundary:
+        if voice and voice != ivod:
+            return ivod, (
+                f"IVOD發言名單修正：唱名{voice}→發言中{ivod}")
+        return ivod, f"IVOD發言名單佐證：{ivod}發言中"
+    if strip:
+        if voice and voice != strip:
+            return strip, (
+                f"姓名條連續一致修正：唱名{voice}→畫面{strip}")
+        return strip, f"姓名條佐證一致：{strip}"
+    if ivod and boundary and voice and voice != ivod:
         return voice, (f"【待核對】輪次交界：唱名={voice}，"
-                       f"IVOD發言中={ivod_speaking}（每分鐘更新，待下一輪確認）")
+                       f"IVOD發言中={ivod}（每分鐘更新，待下一輪確認）")
     return voice, ""
 
 def make_ivod_client_from_page(page_url: str, poll_interval: float = POLL_INTERVAL,

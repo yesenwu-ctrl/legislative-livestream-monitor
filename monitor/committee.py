@@ -95,6 +95,18 @@ class IdentityLock:
             strip_name = ""
             strip_smooth = ""
         if ivod_name or strip_name:
+            # 019 錯標防護：姓名條與 IVOD 名單不一致 → 標待核對、不硬標
+            if (ivod_name and strip_name
+                    and ivod_name not in UNKNOWN
+                    and strip_name not in UNKNOWN
+                    and ivod_name != strip_name):
+                evidence["inconsistent"] = True
+                evidence["pending_identity"] = True
+                note = arbitrate_priority(
+                    ivod_name, strip_name, voice, boundary=boundary)[1]
+                note += f"（唱名={voice or '—'}／IVOD={ivod_name}／" \
+                        f"姓名條={strip_name}）"
+                return "待核對（未辨識）", note, evidence
             member, note = arbitrate_priority(
                 ivod_name, strip_name, voice, boundary=boundary)
             # 三方衝突時標不一致（仲裁結果仍依優先序）

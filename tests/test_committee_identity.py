@@ -30,6 +30,7 @@ def _roster():
 
 class IdentityPriorityTests(unittest.TestCase):
     def test_ivod_over_strip_over_voice(self):
+        # 019：姓名條與 IVOD 名單不一致 → 標待核對、不硬標任何一方
         ivod = SimpleNamespace(speaking_at=lambda t: "邱若華",
                                boundary_near=lambda t: False,
                                poll_interval=60)
@@ -38,10 +39,12 @@ class IdentityPriorityTests(unittest.TestCase):
             member_at=lambda t: "許智傑")
         lock = IdentityLock(roster=_roster(), ivod=ivod, strip=strip)
         member, note, ev = lock.resolve(30, "林俊憲", "質詢")
-        self.assertEqual(member, "邱若華")
+        self.assertEqual(member, "待核對（未辨識）")
+        self.assertIn("待核對", note)
         self.assertIn("IVOD", note)
+        self.assertIn("姓名條", note)
         self.assertTrue(ev["inconsistent"])
-        self.assertIn("【不一致】", note)
+        self.assertTrue(ev.get("pending_identity"))
 
     def test_strip_60s_overrides_voice_without_ivod(self):
         strip = SimpleNamespace(
