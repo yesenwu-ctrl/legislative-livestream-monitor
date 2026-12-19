@@ -1,0 +1,9 @@
+[2026-12-19T15:50:38.954+08:00] control clone missing；clone repo
+[2026-12-19T15:50:39.058+08:00] TASK START 010-approved-merge prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/control/handoff/inbox/010-approved-merge.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=True
+[2026-12-19T15:50:39.134+08:00] pushed handoff: chore(handoff): 010-approved-merge 開始執行
+[2026-12-19T15:50:39.184+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge branch=handoff-task/010-approved-merge outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge/handoff/outbox/010-approved-merge
+[2026-12-19T15:50:39.185+08:00] launch pi: task=010-approved-merge cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:40.542+08:00] pi attempt 1: rc=0 turns=3 cost=US$0.0030 dur=1.33s reason=
+[2026-12-19T15:50:40.606+08:00] 010-approved-merge 已核准合併 main：46ed3265a1→fd93c07c93（不標失敗）
+[2026-12-19T15:50:40.750+08:00] pushed handoff: chore(handoff): 010-approved-merge 完成待評分（3 turns, US$0.0030）
+[2026-12-19T15:50:40.750+08:00] TASK DONE 010-approved-merge status=待評分 outbox=['010-approved-merge/result.txt'] archived=handoff/archive/010-approved-merge.md branch=no-code-changes

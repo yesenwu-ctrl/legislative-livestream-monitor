@@ -1,0 +1,443 @@
+--- /Users/wusen/agent-bridge/bridge.py.bak-20261219-150924	2026-12-18 20:35:45
++++ /Users/wusen/agent-bridge/bridge.py	2026-12-19 15:13:50
+@@ -5,10 +5,16 @@
+ - Task worktree: ~/agent-bridge/worktrees/<task>, branch handoff/<task> based on origin/main
+ - Lock: ~/agent-bridge/run.lock (manual lock => skip & log)
+ - Zero token when no inbox prompt: heartbeat to local log only (no pi, no git commit).
+-- Limits: default max-turns=50 / max-cost=US$2 / timeout=1800s, overridable in prompt lines
+-  (`max-turns: N`, `max-cost: X`, `timeout: SEC`). pi 1.8.0 has no native
+-  --max-turns/--max-cost flags, so the bridge enforces them from the JSON event stream
+-  (turn_end count and summed message usage cost.total) and terminates pi when exceeded.
++- Limits: default max-turns=80 / max-cost=US$2 / timeout=3600s, overridable in prompt lines
++  (`max-turns: N`, `max-cost: X`, `timeout: SEC`). Invalid/omitted values fall back
++  to defaults. pi 1.8.0 has no native --max-turns/--max-cost flags, so the bridge
++  enforces them from the JSON event stream (turn_end count and summed message
++  usage cost.total) and terminates pi when exceeded.
++- Cleanup: every task-launched process (including detached llama-server/ollama
++  runner processes) is terminated when the task/attempt ends.
++- Failure: failed tasks are archived automatically and never auto-retried/rerun.
++- Merge approval: origin/main may change only when the task prompt explicitly
++  records user approval to merge into main; otherwise it is a boundary violation.
+ - Boundaries: never pushes main; pushes handoff (control) and task branch only;
+   no force push; checks origin/main SHA unchanged; refuses sensitive files; no key reads.
+ """
+@@ -43,7 +49,7 @@
+ NODE_BIN = "/Users/wusen/.nvm/versions/node/v24.15.0/bin"
+ DEFAULT_MAX_TURNS = 80
+ DEFAULT_MAX_COST = 2.0
+-DEFAULT_TIMEOUT = 1800
++DEFAULT_TIMEOUT = 3600
+ TZ = timezone(timedelta(hours=8))
+ PROTECTED_NAMES = {".env", "auth.json", "credentials", "id_rsa", "id_ed25519"}
+ 
+@@ -84,8 +90,135 @@
+     if check and p.returncode != 0:
+         raise RuntimeError(f"cmd failed {cmd}: {p.returncode} {p.stderr[:500]}")
+     return p
++
++
++# ----------------------------------------------------------------------------
++# merge approval / process cleanup
++# ----------------------------------------------------------------------------
++_MERGE_APPROVAL_PATTERNS = [
++    re.compile(r"(?:使用者|用戶|用户|user)[^\n。；;]{0,24}(?:已)?(?:核准|批准|同意|授權|授权|approve[ds]?|authori[sz]ed)[^\n。；;]{0,24}(?:合併|合并|merge)", re.I),
++    re.compile(r"(?:核准|批准|同意|授權|授权|approve[ds]?|authori[sz]ed)[^\n。；;]{0,24}(?:合併|合并|merge)[^\n。；;]{0,36}(?:進|到|至|入|into|to)?\s*(?:main|主分支)", re.I),
++    re.compile(r"(?:合併|合并|merge)[^\n。；;]{0,24}(?:進|到|至|入|into|to)?\s*(?:main|主分支)[^\n。；;]{0,24}(?:已)?(?:核准|批准|同意|approved?|authori[sz]ed)", re.I),
++]
++_MERGE_NEGATION = re.compile(
++    r"(未經|未经|非經|非经|未获|未獲|尚未|未|不得|不可|禁止|無|没有|沒有|勿|不准|"
++    r"not\s+(?:approved|authorized)|unapproved|without\s+(?:user\s+)?approval)",
++    re.I,
++)
++
++
++def is_merge_approved(prompt_text: str) -> bool:
++    """True only if the prompt explicitly records user approval to merge into main."""
++    text = prompt_text or ""
++    if not re.search(r"(?i)\bmain\b|主分支", text):
++        return False
++    for pattern in _MERGE_APPROVAL_PATTERNS:
++        for hit in pattern.finditer(text):
++            # Inspect same-sentence prefix to reject "未經使用者核准合併 main" etc.
++            start = max(0, hit.start() - 16)
++            prefix = re.split(r"[\n。；;]", text[start:hit.start()])[-1]
++            segment = prefix + hit.group(0)
++            if _MERGE_NEGATION.search(segment):
++                continue
++            return True
++    return False
++
++
++_MODEL_PROCESS_RE = re.compile(
++    r"(?i)(?:^|[/\s])(?:llama-server|llama-cli|llama\.cpp|llama_cpp|llama-cpp-python|"
++    r"ollama(?:\s+runner|/\S*runner)|vllm|mlx_lm|mlx-lm|sglang|text-generation-launcher|"
++    r"lmstudio|model_server|koboldcpp)(?:\s|$)"
++)
++
++
++def list_processes() -> list:
++    try:
++        p = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,stat=,command="],
++                           capture_output=True, text=True, timeout=10,
++                           env=dict(os.environ))
++    except Exception:
++        return []
++    out = []
++    for line in p.stdout.splitlines():
++        parts = line.strip().split(None, 4)
++        if len(parts) < 5:
++            continue
++        try:
++            proc = {"pid": int(parts[0]), "ppid": int(parts[1]),
++                    "pgid": int(parts[2]), "stat": parts[3], "command": parts[4]}
++        except ValueError:
++            continue
++        out.append(proc)
++    return out
+ 
+ 
++def cleanup_task_processes(pgid=None, baseline_pids=None, label: str = "task") -> list:
++    """Terminate processes spawned by a task: its process group plus newly
++    started model-server processes (even if daemonized/detached)."""
++    baseline = set(baseline_pids or [])
++    mypid = os.getpid()
++    procs = list_processes()
++    by_pid = {p["pid"]: p for p in procs}
++    targets = set()
++    if pgid:
++        for p in procs:
++            if p["pgid"] == pgid and p["pid"] != mypid:
++                targets.add(p["pid"])
++    for p in procs:
++        if p["pid"] == mypid or p["pid"] in baseline:
++            continue
++        if p["stat"].startswith("Z"):
++            continue
++        if _MODEL_PROCESS_RE.search(p["command"]):
++            targets.add(p["pid"])
++    # Include descendants of targeted processes.
++    changed = True
++    while changed:
++        changed = False
++        for p in procs:
++            if (p["ppid"] in targets and p["pid"] not in targets
++                    and p["pid"] != mypid and p["pid"] > 1):
++                targets.add(p["pid"])
++                changed = True
++    targets = sorted(pid for pid in targets
++                     if pid > 1 and pid != mypid and pid not in baseline)
++    if not targets:
++        return []
++
++    def alive(pid: int) -> bool:
++        current = {p["pid"]: p for p in list_processes()}
++        p = current.get(pid)
++        return bool(p and not p["stat"].startswith("Z"))
++
++    terminated = []
++    for pid in targets:
++        cmd = by_pid.get(pid, {}).get("command", "")
++        try:
++            os.kill(pid, signal.SIGTERM)
++            terminated.append(f"{pid}:{cmd[:160]}")
++        except ProcessLookupError:
++            pass
++        except Exception as exc:
++            log(f"process cleanup[{label}] SIGTERM {pid} failed: {exc}")
++    deadline = time.time() + 3.0
++    while time.time() < deadline:
++        if not any(alive(pid) for pid in targets):
++            break
++        time.sleep(0.1)
++    for pid in targets:
++        if alive(pid):
++            try:
++                os.kill(pid, signal.SIGKILL)
++            except ProcessLookupError:
++                pass
++            except Exception as exc:
++                log(f"process cleanup[{label}] SIGKILL {pid} failed: {exc}")
++    if terminated:
++        log(f"process cleanup[{label}]: terminated {len(terminated)} process(es): "
++            + "; ".join(terminated[:8]))
++    return terminated
++
++
+ # ----------------------------------------------------------------------------
+ # control repo / git
+ # ----------------------------------------------------------------------------
+@@ -199,6 +332,22 @@
+ # ----------------------------------------------------------------------------
+ # prompt parsing / limits
+ # ----------------------------------------------------------------------------
++def _positive_int(raw, default: int) -> int:
++    try:
++        value = int(raw)
++    except (TypeError, ValueError):
++        return default
++    return value if value > 0 else default
++
++
++def _positive_float(raw, default: float) -> float:
++    try:
++        value = float(raw)
++    except (TypeError, ValueError):
++        return default
++    return value if value > 0 else default
++
++
+ def parse_limits(prompt_text: str) -> dict:
+     text = prompt_text or ""
+     # Prefer an explicit limits line if present (e.g. "上限：max_turns 80、...");
+@@ -213,13 +362,13 @@
+                 return hit
+         return None
+ 
+-    mt = find(r"(?i)\bmax[-_ ]?turns\b\s*[:=：]?\s*(\d+)")
+-    mc = find(r"(?i)\bmax[-_ ]?cost\b\s*[:=：]?\s*(?:US\$|USD\s*|\$)?\s*([0-9]+(?:\.[0-9]+)?)")
+-    to = find(r"(?i)\btimeout\b\s*[:=：]?\s*(\d+)")
++    mt = find(r"(?i)\bmax[-_ ]?turns\b\s*[:=：]?\s*([+-]?\d+)(?![0-9A-Za-z])(?!\.\d)")
++    mc = find(r"(?i)\bmax[-_ ]?cost\b\s*[:=：]?\s*(?:US\$|USD\s*|\$)?\s*([+-]?\d+(?:\.\d+)?)(?![0-9A-Za-z])(?!\.\d)")
++    to = find(r"(?i)\btimeout\b\s*[:=：]?\s*([+-]?\d+)(?:\s*(?:s|sec|secs|seconds|秒))?(?![0-9A-Za-z])(?!\.\d)")
+     return {
+-        "max_turns": int(mt.group(1)) if mt else DEFAULT_MAX_TURNS,
+-        "max_cost": float(mc.group(1)) if mc else DEFAULT_MAX_COST,
+-        "timeout": int(to.group(1)) if to else DEFAULT_TIMEOUT,
++        "max_turns": _positive_int(mt.group(1), DEFAULT_MAX_TURNS) if mt else DEFAULT_MAX_TURNS,
++        "max_cost": _positive_float(mc.group(1), DEFAULT_MAX_COST) if mc else DEFAULT_MAX_COST,
++        "timeout": _positive_int(to.group(1), DEFAULT_TIMEOUT) if to else DEFAULT_TIMEOUT,
+     }
+ 
+ 
+@@ -228,8 +377,8 @@
+ 
+     def __init__(self, max_turns: int, max_cost: float, log_path: Path,
+                  stderr_path: Path | None = None, max_seconds: int | None = None):
+-        self.max_turns = int(max_turns)
+-        self.max_cost = float(max_cost)
++        self.max_turns = _positive_int(max_turns, DEFAULT_MAX_TURNS)
++        self.max_cost = _positive_float(max_cost, DEFAULT_MAX_COST)
+         self.log_path = Path(log_path)
+         self.stderr_path = Path(stderr_path) if stderr_path else None
+         self.max_seconds = max_seconds
+@@ -286,21 +435,34 @@
+            "--no-skills", "--no-prompt-templates", "-p", prompt_text]
+     log(f"launch pi: task={task} cwd={worktree} limits={limits} cmd_head={cmd[:8]}")
+     json_log.parent.mkdir(parents=True, exist_ok=True)
++    baseline_pids = {p["pid"] for p in list_processes()}
+     jf = open(json_log, "w", encoding="utf-8")
+     ef = open(stderr_log, "w", encoding="utf-8")
+     proc = subprocess.Popen(cmd, cwd=str(worktree), env=pi_env(),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+-                            text=True, bufsize=1)
++                            text=True, bufsize=1, start_new_session=True)
+     mon = LimitsMonitor(limits["max_turns"], limits["max_cost"], json_log, stderr_log)
+ 
+     def terminate(reason: str):
+         log(f"limit/timeout terminate: {reason}")
+         try:
+-            proc.terminate()
++            os.killpg(proc.pid, signal.SIGTERM)
+         except Exception:
+-            pass
+-        threading.Timer(5.0, lambda: proc.poll() is None and proc.kill()).start()
++            try:
++                proc.terminate()
++            except Exception:
++                pass
+ 
++        def _force_kill():
++            try:
++                os.killpg(proc.pid, signal.SIGKILL)
++            except Exception:
++                try:
++                    proc.kill()
++                except Exception:
++                    pass
++        threading.Timer(5.0, _force_kill).start()
++
+     mon.attach(proc, terminate)
+ 
+     def read_out():
+@@ -344,7 +506,13 @@
+     try:
+         proc.wait(timeout=10)
+     except subprocess.TimeoutExpired:
+-        proc.kill(); proc.wait()
++        try:
++            os.killpg(proc.pid, signal.SIGKILL)
++        except Exception:
++            proc.kill()
++        proc.wait()
++    cleaned = cleanup_task_processes(pgid=proc.pid, baseline_pids=baseline_pids,
++                                     label=f"{task}")
+     t_out.join(timeout=5); t_err.join(timeout=5)
+     rc = proc.returncode
+     reason = ""
+@@ -357,6 +525,7 @@
+         "events": mon.events, "reason": reason,
+         "duration_sec": round(mon.elapsed(), 3),
+         "limits": limits, "json_log": str(json_log), "stderr_log": str(stderr_log),
++        "cleaned_processes": cleaned,
+     }
+ 
+ 
+@@ -456,19 +625,28 @@
+ 
+ 
+ def finalize_failure(task, prompt_path, start_iso, end_iso, reason, meta) -> None:
+-    # keep prompt in inbox, write logs & STATUS=失敗, push handoff
++    # archive the failed prompt (never leave it in inbox to be rerun), write logs
++    # & STATUS=失敗, push handoff
+     log(f"TASK FAILED {task}: {reason}")
+     logs_dir = CONTROL / "handoff" / "logs"
+     logs_dir.mkdir(parents=True, exist_ok=True)
++    archived = None
++    try:
++        if prompt_path.exists():
++            archived = archive_prompt(prompt_path, task)
++            log(f"failed prompt archived: {archived}")
++    except Exception as exc:
++        log(f"failed prompt archive error: {type(exc).__name__}: {exc}")
+     stamp = start_iso.replace(":", "").replace("-", "").replace("+", "").replace(".", "")[:18]
+     for src in [meta.get("json_log"), meta.get("stderr_log")]:
+         if src and Path(src).exists():
+             name = f"{task}-{stamp}-{Path(src).name}"
+             shutil.copy2(src, logs_dir / name)
++    failure_meta = {**meta, "task": task, "status": "失敗", "reason": reason,
++                    "start": start_iso, "end": end_iso,
++                    "archived_prompt": archived}
+     (logs_dir / f"{task}-{stamp}.meta.json").write_text(
+-        json.dumps({"task": task, "status": "失敗", "reason": reason,
+-                    "start": start_iso, "end": end_iso, **meta}, ensure_ascii=False, indent=2),
+-        encoding="utf-8")
++        json.dumps(failure_meta, ensure_ascii=False, indent=2), encoding="utf-8")
+     st = read_status()
+     st.update({"狀態": "失敗", "任務名": task, "開始時間": start_iso,
+                "結束時間": end_iso, "心跳": end_iso, "最後更新": end_iso,
+@@ -483,8 +661,10 @@
+ def run_task(task: str, prompt_path: Path, state: dict) -> None:
+     prompt_text = prompt_path.read_text(encoding="utf-8")
+     limits = parse_limits(prompt_text)
++    merge_approved = is_merge_approved(prompt_text)
++    task_baseline_pids = {p["pid"] for p in list_processes()}
+     start_iso = now_iso()
+-    log(f"TASK START {task} prompt={prompt_path} limits={limits}")
++    log(f"TASK START {task} prompt={prompt_path} limits={limits} merge_approved={merge_approved}")
+     # record STATUS=執行中 and push
+     st = read_status()
+     st.update({"狀態": "執行中", "任務名": task, "開始時間": start_iso,
+@@ -498,36 +678,34 @@
+     stamp = start_iso.replace(":", "").replace("-", "").replace("+", "").replace(".", "")[:18]
+     local_logs = LOGDIR / f"{task}-{stamp}"
+     local_logs.mkdir(parents=True, exist_ok=True)
+-    last_meta = {}
+-    # up to 1 automatic retry on Pi failure/timeout per spec
+-    for attempt in range(1, 3):
+-        json_log = local_logs / f"pi-events-attempt{attempt}.jsonl"
+-        err_log = local_logs / f"pi-stderr-attempt{attempt}.log"
+-        meta = run_pi_once(wt, task, prompt_text, limits, json_log, err_log)
+-        meta["attempt"] = attempt
+-        last_meta = meta
+-        log(f"pi attempt {attempt}: rc={meta['returncode']} turns={meta['turns']} "
+-            f"cost=US${meta['cost']:.4f} dur={meta['duration_sec']}s reason={meta['reason']}")
+-        ok = (meta["returncode"] == 0 and not meta["reason"])
+-        if ok:
+-            break
+-        if attempt == 1:
+-            log(f"attempt 1 failed（rc={meta['returncode']} reason={meta['reason']}）；auto retry once")
+-            continue
++    # Single attempt: failed tasks are archived and never auto-retried/rerun.
++    attempt = 1
++    json_log = local_logs / f"pi-events-attempt{attempt}.jsonl"
++    err_log = local_logs / f"pi-stderr-attempt{attempt}.log"
++    meta = run_pi_once(wt, task, prompt_text, limits, json_log, err_log)
++    meta["attempt"] = attempt
++    last_meta = meta
++    log(f"pi attempt {attempt}: rc={meta['returncode']} turns={meta['turns']} "
++        f"cost=US${meta['cost']:.4f} dur={meta['duration_sec']}s reason={meta['reason']}")
++    final_cleaned = cleanup_task_processes(pgid=None, baseline_pids=task_baseline_pids,
++                                           label=f"{task}-final")
++    if final_cleaned:
++        last_meta["cleaned_processes_final"] = final_cleaned
+     end_iso = now_iso()
+     if last_meta.get("returncode") != 0 or last_meta.get("reason"):
+         reason = last_meta.get("reason") or f"Pi 非零退出（exit {last_meta.get('returncode')}）"
+-        if last_meta.get("attempt", 0) >= 2:
+-            reason = f"{reason}（已自動重試 1 次仍失敗）"
+         finalize_failure(task, prompt_path, start_iso, end_iso, reason, last_meta)
+         return
+-    # boundary check: origin/main unchanged
++    # boundary check: origin/main may change only with explicit user approval
+     git_control("fetch", "origin", "main")
+     main_sha_after = git_control("rev-parse", "origin/main").stdout.strip()
+-    if main_sha_after != main_sha_before:
++    main_changed = main_sha_after != main_sha_before
++    if main_changed and not merge_approved:
+         reason = f"boundary violation：origin/main 被改動 {main_sha_before[:10]}→{main_sha_after[:10]}"
+         finalize_failure(task, prompt_path, start_iso, end_iso, reason, last_meta)
+         return
++    if main_changed and merge_approved:
++        log(f"{task} 已核准合併 main：{main_sha_before[:10]}→{main_sha_after[:10]}（不標失敗）")
+     # changes check (outbox files or code changes)
+     code_changes, outbox_files, sensitive = worktree_changes(wt)
+     if sensitive:
+@@ -580,6 +758,9 @@
+         "cost_usd": last_meta.get("cost"),
+         "duration_sec": last_meta.get("duration_sec"),
+         "main_sha_before": main_sha_before, "main_sha_after": main_sha_after,
++        "main_changed": main_changed, "merge_approved": merge_approved,
++        "cleaned_processes": last_meta.get("cleaned_processes", []),
++        "cleaned_processes_final": last_meta.get("cleaned_processes_final", []),
+         "worktree": str(wt), "task_branch": f"handoff-task/{task}",
+         "outbox_files": outbox_files, "json_logs": copied_logs,
+     }
+@@ -615,6 +796,17 @@
+ # ----------------------------------------------------------------------------
+ # main
+ # ----------------------------------------------------------------------------
++def _queue_key(path: Path):
++    # Queue order: filename prefix order (natural numeric prefix, then suffix).
++    return [int(tok) if tok.isdigit() else tok.lower()
++            for tok in re.split(r"(\d+)", path.name)]
++
++
++def queued_prompts(inbox: Path) -> list:
++    return sorted([p for p in inbox.glob("*.md")
++                   if p.name.lower() not in ("readme.md",)], key=_queue_key)
++
++
+ def main() -> int:
+     BASE.mkdir(parents=True, exist_ok=True)
+     LOGDIR.mkdir(parents=True, exist_ok=True)
+@@ -624,8 +816,7 @@
+     try:
+         ensure_control()
+         inbox = CONTROL / "handoff" / "inbox"
+-        prompts = sorted([p for p in inbox.glob("*.md")
+-                          if p.name.lower() not in ("readme.md",)])
++        prompts = queued_prompts(inbox)
+         if not prompts:
+             hb = now_iso()
+             # 心跳只寫本機 log；STATUS.md 僅在狀態變化時 commit，
+@@ -640,10 +831,17 @@
+             return 0
+         prompt_path = prompts[0]
+         task = sanitize_task(prompt_path.stem)
+-        # if STATUS=失敗 or 待評分 with same inbox remains → wait for user, do not rerun
+         st = read_status()
+-        if st.get("狀態") == "失敗":
+-            log(f"STATUS=失敗（{st.get('任務名')}）→ 停下等使用者，不自動重跑")
++        # Legacy safety: if a previously failed task is still in inbox, archive it
++        # without rerunning it. Other queued tasks may proceed next round.
++        if st.get("狀態") == "失敗" and st.get("任務名") == task:
++            log(f"失敗任務 {task} 仍在 inbox → 自動歸檔，不重跑")
++            try:
++                archived = archive_prompt(prompt_path, task)
++                commit_push_handoff(f"chore(handoff): {task} 失敗歸檔不重跑")
++                log(f"failed task archived without rerun: {archived}")
++            except Exception as exc:
++                log(f"failed task archive error: {type(exc).__name__}: {exc}")
+             return 0
+         if st.get("狀態") == "待評分" and st.get("任務名") == task:
+             log(f"{task} 已待評分但仍有 inbox；停下等使用者")

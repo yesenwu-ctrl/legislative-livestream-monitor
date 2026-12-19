@@ -1,0 +1,23 @@
+[2026-12-19T15:50:44.845+08:00] control clone missing；clone repo
+[2026-12-19T15:50:44.949+08:00] TASK START 001-queue-a prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/001-queue-a.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:45.026+08:00] pushed handoff: chore(handoff): 001-queue-a 開始執行
+[2026-12-19T15:50:45.078+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a branch=handoff-task/001-queue-a outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a/handoff/outbox/001-queue-a
+[2026-12-19T15:50:45.078+08:00] launch pi: task=001-queue-a cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:45.831+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.725s reason=
+[2026-12-19T15:50:46.046+08:00] pushed handoff: chore(handoff): 001-queue-a 完成待評分（1 turns, US$0.0010）
+[2026-12-19T15:50:46.046+08:00] TASK DONE 001-queue-a status=待評分 outbox=['001-queue-a/result.txt'] archived=handoff/archive/001-queue-a.md branch=no-code-changes
+[2026-12-19T15:50:46.122+08:00] TASK START 002-queue-b prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/002-queue-b.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:46.198+08:00] pushed handoff: chore(handoff): 002-queue-b 開始執行
+[2026-12-19T15:50:46.249+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b branch=handoff-task/002-queue-b outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b/handoff/outbox/002-queue-b
+[2026-12-19T15:50:46.249+08:00] launch pi: task=002-queue-b cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:47.006+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.729s reason=
+[2026-12-19T15:50:47.212+08:00] pushed handoff: chore(handoff): 002-queue-b 完成待評分（1 turns, US$0.0010）
+[2026-12-19T15:50:47.212+08:00] TASK DONE 002-queue-b status=待評分 outbox=['002-queue-b/result.txt'] archived=handoff/archive/002-queue-b.md branch=no-code-changes
+[2026-12-19T15:50:47.285+08:00] TASK START 003-queue-c prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/003-queue-c.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:47.361+08:00] pushed handoff: chore(handoff): 003-queue-c 開始執行
+[2026-12-19T15:50:47.412+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c branch=handoff-task/003-queue-c outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c/handoff/outbox/003-queue-c
+[2026-12-19T15:50:47.412+08:00] launch pi: task=003-queue-c cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:48.081+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.641s reason=
+[2026-12-19T15:50:48.288+08:00] pushed handoff: chore(handoff): 003-queue-c 完成待評分（1 turns, US$0.0010）
+[2026-12-19T15:50:48.288+08:00] TASK DONE 003-queue-c status=待評分 outbox=['003-queue-c/result.txt'] archived=handoff/archive/003-queue-c.md branch=no-code-changes
+[2026-12-19T15:50:48.333+08:00] no prompt；heartbeat 寫本機 log（零 token，未啟動 pi）

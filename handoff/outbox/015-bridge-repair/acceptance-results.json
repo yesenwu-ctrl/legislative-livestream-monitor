@@ -1,0 +1,359 @@
+{
+  "command": "python3 /Users/wusen/agent-bridge/worktrees/015-bridge-repair/handoff/outbox/015-bridge-repair/run_acceptance.py",
+  "bridge_py": "/Users/wusen/agent-bridge/bridge.py",
+  "started_at": "2026-12-19T15:50:52.964+08:00",
+  "all_passed": true,
+  "results": [
+    {
+      "id": "1a_approved_merge",
+      "title": "核准的合併 main 不標失敗",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:38.690+08:00",
+      "ended_at": "2026-12-19T15:50:40.751+08:00",
+      "duration_ms": 2060.22,
+      "checks": {
+        "main_rc_0": true,
+        "status_pending_review_not_failed": true,
+        "failure_reason_dash": true,
+        "meta_merge_approved_true": true,
+        "meta_main_changed_true": true,
+        "main_sha_actually_changed": true,
+        "prompt_archived": true,
+        "inbox_empty": true
+      },
+      "details": {
+        "status": {
+          "狀態": "待評分",
+          "任務名": "010-approved-merge",
+          "開始時間": "2026-12-19T15:50:39.058+08:00",
+          "結束時間": "2026-12-19T15:50:40.657+08:00",
+          "心跳": "2026-12-19T15:50:40.657+08:00",
+          "最後更新": "2026-12-19T15:50:40.657+08:00",
+          "失敗原因": "—",
+          "任務分支": "handoff-task/010-approved-merge（no-code-changes）",
+          "報告": "handoff/outbox/010-approved-merge/",
+          "花費/回合": "US$0.0030／3 turns"
+        },
+        "meta_main_before": "46ed3265a1a3ccf273bb0045afc9a527415b53a5",
+        "meta_main_after": "fd93c07c93f14d25abbf5309ed7d992b3337838f",
+        "meta_merge_approved": true,
+        "meta_main_changed": true
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:38.954+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:39.058+08:00] TASK START 010-approved-merge prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/control/handoff/inbox/010-approved-merge.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=True",
+        "[2026-12-19T15:50:39.134+08:00] pushed handoff: chore(handoff): 010-approved-merge 開始執行",
+        "[2026-12-19T15:50:39.184+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge branch=handoff-task/010-approved-merge outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge/handoff/outbox/010-approved-merge",
+        "[2026-12-19T15:50:39.185+08:00] launch pi: task=010-approved-merge cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-approved-merge-deull_rm/base/worktrees/010-approved-merge limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:40.542+08:00] pi attempt 1: rc=0 turns=3 cost=US$0.0030 dur=1.33s reason=",
+        "[2026-12-19T15:50:40.606+08:00] 010-approved-merge 已核准合併 main：46ed3265a1→fd93c07c93（不標失敗）",
+        "[2026-12-19T15:50:40.750+08:00] pushed handoff: chore(handoff): 010-approved-merge 完成待評分（3 turns, US$0.0030）",
+        "[2026-12-19T15:50:40.750+08:00] TASK DONE 010-approved-merge status=待評分 outbox=['010-approved-merge/result.txt'] archived=handoff/archive/010-approved-merge.md branch=no-code-changes"
+      ]
+    },
+    {
+      "id": "1b_unauthorized_main",
+      "title": "未核准改 main 仍標違規",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:40.751+08:00",
+      "ended_at": "2026-12-19T15:50:42.143+08:00",
+      "duration_ms": 1391.874,
+      "checks": {
+        "main_rc_0": true,
+        "status_failed": true,
+        "reason_boundary_violation": true,
+        "meta_reason_nonempty": true,
+        "prompt_archived": true,
+        "inbox_empty": true
+      },
+      "details": {
+        "status": {
+          "狀態": "失敗",
+          "任務名": "011-unauthorized-main",
+          "開始時間": "2026-12-19T15:50:41.103+08:00",
+          "結束時間": "2026-12-19T15:50:42.020+08:00",
+          "心跳": "2026-12-19T15:50:42.020+08:00",
+          "最後更新": "2026-12-19T15:50:42.020+08:00",
+          "失敗原因": "boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651",
+          "任務分支": "handoff-task/011-unauthorized-main",
+          "報告": "—",
+          "花費/回合": "US$0.0020／2 turns"
+        },
+        "meta_reason": "boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651",
+        "meta_main_sha_before": null,
+        "meta_main_sha_after": null
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:41.001+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:41.103+08:00] TASK START 011-unauthorized-main prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/control/handoff/inbox/011-unauthorized-main.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:41.180+08:00] pushed handoff: chore(handoff): 011-unauthorized-main 開始執行",
+        "[2026-12-19T15:50:41.230+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main branch=handoff-task/011-unauthorized-main outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main/handoff/outbox/011-unauthorized-main",
+        "[2026-12-19T15:50:41.230+08:00] launch pi: task=011-unauthorized-main cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:41.990+08:00] pi attempt 1: rc=0 turns=2 cost=US$0.0020 dur=0.729s reason=",
+        "[2026-12-19T15:50:42.054+08:00] TASK FAILED 011-unauthorized-main: boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651",
+        "[2026-12-19T15:50:42.062+08:00] failed prompt archived: handoff/archive/011-unauthorized-main.md",
+        "[2026-12-19T15:50:42.142+08:00] pushed handoff: chore(handoff): 011-unauthorized-main 失敗（boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651）"
+      ]
+    },
+    {
+      "id": "2_failure_archive_no_rerun",
+      "title": "失敗任務自動歸檔不重跑",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:42.143+08:00",
+      "ended_at": "2026-12-19T15:50:44.577+08:00",
+      "duration_ms": 2433.931,
+      "checks": {
+        "first_run_failed": true,
+        "failure_reason_nonempty": true,
+        "failed_prompt_archived": true,
+        "no_auto_retry_single_attempt": true,
+        "failed_task_never_rerun_count_1": true,
+        "next_queued_task_ran_once": true,
+        "third_tick_no_more_runs": true
+      },
+      "details": {
+        "status_after_fail": {
+          "狀態": "失敗",
+          "任務名": "010-fail-task",
+          "開始時間": "2026-12-19T15:50:42.505+08:00",
+          "結束時間": "2026-12-19T15:50:43.421+08:00",
+          "心跳": "2026-12-19T15:50:43.421+08:00",
+          "最後更新": "2026-12-19T15:50:43.421+08:00",
+          "失敗原因": "Pi 非零退出（exit 3）",
+          "任務分支": "handoff-task/010-fail-task",
+          "報告": "—",
+          "花費/回合": "US$0.0010／1 turns"
+        },
+        "meta_fail_reason": "Pi 非零退出（exit 3）",
+        "status_after_next": {
+          "狀態": "待評分",
+          "任務名": "011-next-task",
+          "開始時間": "2026-12-19T15:50:43.594+08:00",
+          "結束時間": "2026-12-19T15:50:44.440+08:00",
+          "心跳": "2026-12-19T15:50:44.440+08:00",
+          "最後更新": "2026-12-19T15:50:44.440+08:00",
+          "失敗原因": "—",
+          "任務分支": "handoff-task/011-next-task（no-code-changes）",
+          "報告": "handoff/outbox/011-next-task/",
+          "花費/回合": "US$0.0020／2 turns"
+        },
+        "invocations": [
+          {
+            "ms": "1797666642687.708",
+            "task": "010-fail-task"
+          },
+          {
+            "ms": "1797666643774.220",
+            "task": "011-next-task"
+          }
+        ]
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:42.399+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:42.505+08:00] TASK START 010-fail-task prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/control/handoff/inbox/010-fail-task.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:42.581+08:00] pushed handoff: chore(handoff): 010-fail-task 開始執行",
+        "[2026-12-19T15:50:42.634+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/010-fail-task branch=handoff-task/010-fail-task outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/010-fail-task/handoff/outbox/010-fail-task",
+        "[2026-12-19T15:50:42.634+08:00] launch pi: task=010-fail-task cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/010-fail-task limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:43.386+08:00] pi attempt 1: rc=3 turns=1 cost=US$0.0010 dur=0.724s reason=",
+        "[2026-12-19T15:50:43.421+08:00] TASK FAILED 010-fail-task: Pi 非零退出（exit 3）",
+        "[2026-12-19T15:50:43.434+08:00] failed prompt archived: handoff/archive/010-fail-task.md",
+        "[2026-12-19T15:50:43.523+08:00] pushed handoff: chore(handoff): 010-fail-task 失敗（Pi 非零退出（exit 3））",
+        "[2026-12-19T15:50:43.594+08:00] TASK START 011-next-task prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/control/handoff/inbox/011-next-task.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:43.670+08:00] pushed handoff: chore(handoff): 011-next-task 開始執行",
+        "[2026-12-19T15:50:43.721+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/011-next-task branch=handoff-task/011-next-task outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/011-next-task/handoff/outbox/011-next-task",
+        "[2026-12-19T15:50:43.721+08:00] launch pi: task=011-next-task cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-failure-archive-clqivb6m/base/worktrees/011-next-task limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:44.321+08:00] pi attempt 1: rc=0 turns=2 cost=US$0.0020 dur=0.572s reason=",
+        "[2026-12-19T15:50:44.532+08:00] pushed handoff: chore(handoff): 011-next-task 完成待評分（2 turns, US$0.0020）",
+        "[2026-12-19T15:50:44.532+08:00] TASK DONE 011-next-task status=待評分 outbox=['011-next-task/result.txt'] archived=handoff/archive/011-next-task.md branch=no-code-changes",
+        "[2026-12-19T15:50:44.577+08:00] no prompt；heartbeat 寫本機 log（零 token，未啟動 pi）"
+      ]
+    },
+    {
+      "id": "3_queue_order",
+      "title": "佇列照檔名前綴序執行不插隊",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:44.578+08:00",
+      "ended_at": "2026-12-19T15:50:48.334+08:00",
+      "duration_ms": 3756.131,
+      "checks": {
+        "order_is_prefix_sorted": true,
+        "no_extra_execution_on_fourth_tick": true,
+        "all_three_archived": true,
+        "final_status_pending_review_003": true,
+        "monotonic_timestamps": true
+      },
+      "details": {
+        "order": [
+          "001-queue-a",
+          "002-queue-b",
+          "003-queue-c"
+        ],
+        "rcs": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "invocations": [
+          {
+            "ms": "1797666645131.588",
+            "task": "001-queue-a"
+          },
+          {
+            "ms": "1797666646303.383",
+            "task": "002-queue-b"
+          },
+          {
+            "ms": "1797666647466.261",
+            "task": "003-queue-c"
+          }
+        ],
+        "final_status": {
+          "狀態": "待評分",
+          "任務名": "003-queue-c",
+          "開始時間": "2026-12-19T15:50:47.285+08:00",
+          "結束時間": "2026-12-19T15:50:48.192+08:00",
+          "心跳": "2026-12-19T15:50:48.192+08:00",
+          "最後更新": "2026-12-19T15:50:48.192+08:00",
+          "失敗原因": "—",
+          "任務分支": "handoff-task/003-queue-c（no-code-changes）",
+          "報告": "handoff/outbox/003-queue-c/",
+          "花費/回合": "US$0.0010／1 turns"
+        }
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:44.845+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:44.949+08:00] TASK START 001-queue-a prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/001-queue-a.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:45.026+08:00] pushed handoff: chore(handoff): 001-queue-a 開始執行",
+        "[2026-12-19T15:50:45.078+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a branch=handoff-task/001-queue-a outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a/handoff/outbox/001-queue-a",
+        "[2026-12-19T15:50:45.078+08:00] launch pi: task=001-queue-a cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/001-queue-a limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:45.831+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.725s reason=",
+        "[2026-12-19T15:50:46.046+08:00] pushed handoff: chore(handoff): 001-queue-a 完成待評分（1 turns, US$0.0010）",
+        "[2026-12-19T15:50:46.046+08:00] TASK DONE 001-queue-a status=待評分 outbox=['001-queue-a/result.txt'] archived=handoff/archive/001-queue-a.md branch=no-code-changes",
+        "[2026-12-19T15:50:46.122+08:00] TASK START 002-queue-b prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/002-queue-b.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:46.198+08:00] pushed handoff: chore(handoff): 002-queue-b 開始執行",
+        "[2026-12-19T15:50:46.249+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b branch=handoff-task/002-queue-b outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b/handoff/outbox/002-queue-b",
+        "[2026-12-19T15:50:46.249+08:00] launch pi: task=002-queue-b cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/002-queue-b limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:47.006+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.729s reason=",
+        "[2026-12-19T15:50:47.212+08:00] pushed handoff: chore(handoff): 002-queue-b 完成待評分（1 turns, US$0.0010）",
+        "[2026-12-19T15:50:47.212+08:00] TASK DONE 002-queue-b status=待評分 outbox=['002-queue-b/result.txt'] archived=handoff/archive/002-queue-b.md branch=no-code-changes",
+        "[2026-12-19T15:50:47.285+08:00] TASK START 003-queue-c prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/control/handoff/inbox/003-queue-c.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:47.361+08:00] pushed handoff: chore(handoff): 003-queue-c 開始執行",
+        "[2026-12-19T15:50:47.412+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c branch=handoff-task/003-queue-c outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c/handoff/outbox/003-queue-c",
+        "[2026-12-19T15:50:47.412+08:00] launch pi: task=003-queue-c cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-queue-order-svgptjdy/base/worktrees/003-queue-c limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:48.081+08:00] pi attempt 1: rc=0 turns=1 cost=US$0.0010 dur=0.641s reason=",
+        "[2026-12-19T15:50:48.288+08:00] pushed handoff: chore(handoff): 003-queue-c 完成待評分（1 turns, US$0.0010）",
+        "[2026-12-19T15:50:48.288+08:00] TASK DONE 003-queue-c status=待評分 outbox=['003-queue-c/result.txt'] archived=handoff/archive/003-queue-c.md branch=no-code-changes",
+        "[2026-12-19T15:50:48.333+08:00] no prompt；heartbeat 寫本機 log（零 token，未啟動 pi）"
+      ]
+    },
+    {
+      "id": "4_process_cleanup",
+      "title": "任務結束自動關閉拉起的模型程序",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:48.334+08:00",
+      "ended_at": "2026-12-19T15:50:50.508+08:00",
+      "duration_ms": 2173.917,
+      "checks": {
+        "main_rc_0_status_done": true,
+        "two_children_spawned": true,
+        "all_task_children_dead": true,
+        "meta_records_cleaned_pids": true,
+        "preexisting_llama_untouched": true
+      },
+      "details": {
+        "child_pids": [
+          77135,
+          77136
+        ],
+        "alive_after": [],
+        "cleaned_processes_meta": [
+          "77135:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/llama-server --port 18080",
+          "77136:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/ollama runner --model fake",
+          "77137:sleep 300",
+          "77138:sleep 300"
+        ],
+        "preexisting_pid": 77084,
+        "preexisting_alive_after": true
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:49.095+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:49.198+08:00] TASK START 010-spawn-llama prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/control/handoff/inbox/010-spawn-llama.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:49.279+08:00] pushed handoff: chore(handoff): 010-spawn-llama 開始執行",
+        "[2026-12-19T15:50:49.330+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama branch=handoff-task/010-spawn-llama outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama/handoff/outbox/010-spawn-llama",
+        "[2026-12-19T15:50:49.330+08:00] launch pi: task=010-spawn-llama cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:50.302+08:00] process cleanup[010-spawn-llama]: terminated 4 process(es): 77135:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/llama-server --port 18080; 77136:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/ollama runner --model fake; 77137:sleep 300; 77138:sleep 300",
+        "[2026-12-19T15:50:50.303+08:00] pi attempt 1: rc=0 turns=2 cost=US$0.0020 dur=0.945s reason=",
+        "[2026-12-19T15:50:50.501+08:00] pushed handoff: chore(handoff): 010-spawn-llama 完成待評分（2 turns, US$0.0020）",
+        "[2026-12-19T15:50:50.501+08:00] TASK DONE 010-spawn-llama status=待評分 outbox=['010-spawn-llama/result.txt'] archived=handoff/archive/010-spawn-llama.md branch=no-code-changes"
+      ]
+    },
+    {
+      "id": "5_default_max_turns_80",
+      "title": "上限沒寫/寫錯用預設 max_turns=80 跑完",
+      "passed": true,
+      "started_at": "2026-12-19T15:50:50.509+08:00",
+      "ended_at": "2026-12-19T15:50:52.964+08:00",
+      "duration_ms": 2455.265,
+      "checks": {
+        "no_limits_task_finished": true,
+        "no_limits_default_max_turns_80": true,
+        "bad_limits_task_finished": true,
+        "bad_limits_default_max_turns_80": true,
+        "final_status_pending_review_011": true,
+        "parse_limits_malformed_direct": true
+      },
+      "details": {
+        "no_limits_limits_effective": {
+          "max_turns": 80,
+          "max_cost": 2.0,
+          "timeout": 3600
+        },
+        "no_limits_turns": 80,
+        "no_limits_duration_sec": 0.71,
+        "bad_limits_limits_effective": {
+          "max_turns": 80,
+          "max_cost": 2.0,
+          "timeout": 3600
+        },
+        "bad_limits_turns": 80,
+        "bad_limits_duration_sec": 0.58,
+        "final_status": {
+          "狀態": "待評分",
+          "任務名": "011-bad-limits",
+          "開始時間": "2026-12-19T15:50:52.024+08:00",
+          "結束時間": "2026-12-19T15:50:52.871+08:00",
+          "心跳": "2026-12-19T15:50:52.871+08:00",
+          "最後更新": "2026-12-19T15:50:52.871+08:00",
+          "失敗原因": "—",
+          "任務分支": "handoff-task/011-bad-limits（no-code-changes）",
+          "報告": "handoff/outbox/011-bad-limits/",
+          "花費/回合": "US$0.0800／80 turns"
+        }
+      },
+      "error": "",
+      "bridge_log": [
+        "[2026-12-19T15:50:50.773+08:00] control clone missing；clone repo",
+        "[2026-12-19T15:50:50.877+08:00] TASK START 010-no-limits prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/control/handoff/inbox/010-no-limits.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:50.955+08:00] pushed handoff: chore(handoff): 010-no-limits 開始執行",
+        "[2026-12-19T15:50:51.006+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits branch=handoff-task/010-no-limits outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits/handoff/outbox/010-no-limits",
+        "[2026-12-19T15:50:51.007+08:00] launch pi: task=010-no-limits cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:51.746+08:00] pi attempt 1: rc=0 turns=80 cost=US$0.0800 dur=0.71s reason=",
+        "[2026-12-19T15:50:51.952+08:00] pushed handoff: chore(handoff): 010-no-limits 完成待評分（80 turns, US$0.0800）",
+        "[2026-12-19T15:50:51.953+08:00] TASK DONE 010-no-limits status=待評分 outbox=['010-no-limits/result.txt'] archived=handoff/archive/010-no-limits.md branch=no-code-changes",
+        "[2026-12-19T15:50:52.024+08:00] TASK START 011-bad-limits prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/control/handoff/inbox/011-bad-limits.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False",
+        "[2026-12-19T15:50:52.100+08:00] pushed handoff: chore(handoff): 011-bad-limits 開始執行",
+        "[2026-12-19T15:50:52.151+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits branch=handoff-task/011-bad-limits outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits/handoff/outbox/011-bad-limits",
+        "[2026-12-19T15:50:52.151+08:00] launch pi: task=011-bad-limits cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']",
+        "[2026-12-19T15:50:52.759+08:00] pi attempt 1: rc=0 turns=80 cost=US$0.0800 dur=0.58s reason=",
+        "[2026-12-19T15:50:52.963+08:00] pushed handoff: chore(handoff): 011-bad-limits 完成待評分（80 turns, US$0.0800）",
+        "[2026-12-19T15:50:52.963+08:00] TASK DONE 011-bad-limits status=待評分 outbox=['011-bad-limits/result.txt'] archived=handoff/archive/011-bad-limits.md branch=no-code-changes"
+      ]
+    }
+  ]
+}

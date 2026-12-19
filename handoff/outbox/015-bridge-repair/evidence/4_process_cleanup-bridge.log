@@ -1,0 +1,9 @@
+[2026-12-19T15:50:49.095+08:00] control clone missing；clone repo
+[2026-12-19T15:50:49.198+08:00] TASK START 010-spawn-llama prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/control/handoff/inbox/010-spawn-llama.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:49.279+08:00] pushed handoff: chore(handoff): 010-spawn-llama 開始執行
+[2026-12-19T15:50:49.330+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama branch=handoff-task/010-spawn-llama outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama/handoff/outbox/010-spawn-llama
+[2026-12-19T15:50:49.330+08:00] launch pi: task=010-spawn-llama cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-process-cleanup-e67zohte/base/worktrees/010-spawn-llama limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:50.302+08:00] process cleanup[010-spawn-llama]: terminated 4 process(es): 77135:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/llama-server --port 18080; 77136:/bin/sh /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/bin/ollama runner --model fake; 77137:sleep 300; 77138:sleep 300
+[2026-12-19T15:50:50.303+08:00] pi attempt 1: rc=0 turns=2 cost=US$0.0020 dur=0.945s reason=
+[2026-12-19T15:50:50.501+08:00] pushed handoff: chore(handoff): 010-spawn-llama 完成待評分（2 turns, US$0.0020）
+[2026-12-19T15:50:50.501+08:00] TASK DONE 010-spawn-llama status=待評分 outbox=['010-spawn-llama/result.txt'] archived=handoff/archive/010-spawn-llama.md branch=no-code-changes

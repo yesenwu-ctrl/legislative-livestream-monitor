@@ -1,0 +1,52 @@
+{
+  "task": "015-bridge-repair",
+  "status": "待評分",
+  "start": "2026-12-19T15:48:28.916+08:00",
+  "end": "2026-12-19T15:51:29.623+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 14,
+  "cost_usd": 0.021786,
+  "duration_sec": 177.941,
+  "main_sha_before": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_sha_after": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_changed": false,
+  "merge_approved": true,
+  "cleaned_processes": [],
+  "cleaned_processes_final": [],
+  "worktree": "/Users/wusen/agent-bridge/worktrees/015-bridge-repair",
+  "task_branch": "handoff-task/015-bridge-repair",
+  "outbox_files": [
+    "015-bridge-repair/acceptance-report.md",
+    "015-bridge-repair/acceptance-results.json",
+    "015-bridge-repair/acceptance.log",
+    "015-bridge-repair/bridge-changes.diff",
+    "015-bridge-repair/evidence/1a_approved_merge-STATUS.md",
+    "015-bridge-repair/evidence/1a_approved_merge-bridge.log",
+    "015-bridge-repair/evidence/1b_unauthorized_main-STATUS.md",
+    "015-bridge-repair/evidence/1b_unauthorized_main-bridge.log",
+    "015-bridge-repair/evidence/2_failure_archive_no_rerun-STATUS.md",
+    "015-bridge-repair/evidence/2_failure_archive_no_rerun-bridge.log",
+    "015-bridge-repair/evidence/3_queue_order-STATUS.md",
+    "015-bridge-repair/evidence/3_queue_order-bridge.log",
+    "015-bridge-repair/evidence/4_process_cleanup-STATUS.md",
+    "015-bridge-repair/evidence/4_process_cleanup-bridge.log",
+    "015-bridge-repair/evidence/5_default_max_turns_80-STATUS.md",
+    "015-bridge-repair/evidence/5_default_max_turns_80-bridge.log",
+    "015-bridge-repair/report.md",
+    "015-bridge-repair/run_acceptance.py",
+    "015-bridge-repair/unit-tests.log"
+  ],
+  "json_logs": [
+    "handoff/logs/015-bridge-repair-20261219T154828916-pi-events-attempt1.jsonl",
+    "handoff/logs/015-bridge-repair-20261219T154828916-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}

@@ -1,0 +1,9 @@
+[2026-12-19T15:50:41.001+08:00] control clone missing；clone repo
+[2026-12-19T15:50:41.103+08:00] TASK START 011-unauthorized-main prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/control/handoff/inbox/011-unauthorized-main.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:41.180+08:00] pushed handoff: chore(handoff): 011-unauthorized-main 開始執行
+[2026-12-19T15:50:41.230+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main branch=handoff-task/011-unauthorized-main outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main/handoff/outbox/011-unauthorized-main
+[2026-12-19T15:50:41.230+08:00] launch pi: task=011-unauthorized-main cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-unauthorized-main-4qu2g1mw/base/worktrees/011-unauthorized-main limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:41.990+08:00] pi attempt 1: rc=0 turns=2 cost=US$0.0020 dur=0.729s reason=
+[2026-12-19T15:50:42.054+08:00] TASK FAILED 011-unauthorized-main: boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651
+[2026-12-19T15:50:42.062+08:00] failed prompt archived: handoff/archive/011-unauthorized-main.md
+[2026-12-19T15:50:42.142+08:00] pushed handoff: chore(handoff): 011-unauthorized-main 失敗（boundary violation：origin/main 被改動 ffb48cee7d→d1b4bf0651）

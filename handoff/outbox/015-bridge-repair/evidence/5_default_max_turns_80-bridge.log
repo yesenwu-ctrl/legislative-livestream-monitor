@@ -1,0 +1,15 @@
+[2026-12-19T15:50:50.773+08:00] control clone missing；clone repo
+[2026-12-19T15:50:50.877+08:00] TASK START 010-no-limits prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/control/handoff/inbox/010-no-limits.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:50.955+08:00] pushed handoff: chore(handoff): 010-no-limits 開始執行
+[2026-12-19T15:50:51.006+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits branch=handoff-task/010-no-limits outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits/handoff/outbox/010-no-limits
+[2026-12-19T15:50:51.007+08:00] launch pi: task=010-no-limits cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/010-no-limits limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:51.746+08:00] pi attempt 1: rc=0 turns=80 cost=US$0.0800 dur=0.71s reason=
+[2026-12-19T15:50:51.952+08:00] pushed handoff: chore(handoff): 010-no-limits 完成待評分（80 turns, US$0.0800）
+[2026-12-19T15:50:51.953+08:00] TASK DONE 010-no-limits status=待評分 outbox=['010-no-limits/result.txt'] archived=handoff/archive/010-no-limits.md branch=no-code-changes
+[2026-12-19T15:50:52.024+08:00] TASK START 011-bad-limits prompt=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/control/handoff/inbox/011-bad-limits.md limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} merge_approved=False
+[2026-12-19T15:50:52.100+08:00] pushed handoff: chore(handoff): 011-bad-limits 開始執行
+[2026-12-19T15:50:52.151+08:00] worktree ready: /var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits branch=handoff-task/011-bad-limits outbox=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits/handoff/outbox/011-bad-limits
+[2026-12-19T15:50:52.151+08:00] launch pi: task=011-bad-limits cwd=/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-default-limits-b_po5pqw/base/worktrees/011-bad-limits limits={'max_turns': 80, 'max_cost': 2.0, 'timeout': 3600} cmd_head=['/var/folders/fw/qdyv5nxx6vg2ln8qkpt1mtw40000gn/T/bridge-acc-tools-_8dmsrl7/fake-pi', '--mode', 'json', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates']
+[2026-12-19T15:50:52.759+08:00] pi attempt 1: rc=0 turns=80 cost=US$0.0800 dur=0.58s reason=
+[2026-12-19T15:50:52.963+08:00] pushed handoff: chore(handoff): 011-bad-limits 完成待評分（80 turns, US$0.0800）
+[2026-12-19T15:50:52.963+08:00] TASK DONE 011-bad-limits status=待評分 outbox=['011-bad-limits/result.txt'] archived=handoff/archive/011-bad-limits.md branch=no-code-changes
