@@ -1,0 +1,171 @@
+{
+  "task": "013-blindtest-20251015",
+  "date": "2025-10-15",
+  "main_commit": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "origin_main": "66189dc9157f4e1cb0a8a849a6f96335a210332b",
+  "main_unchanged": true,
+  "task_start_ms": 1797657031233,
+  "task_started_at": "2026-12-19T13:10:31.233+08:00",
+  "run_start_ms": 1797659338085,
+  "run_started_at": "2026-12-19T13:48:58.085+08:00",
+  "run_end_ms": 1797659673796,
+  "run_ended_at": "2026-12-19T13:54:33.796+08:00",
+  "run_duration_ms": 335711,
+  "settings": {
+    "source_audio": "IVOD Play/Full/300K/16948 (1682 chunks, duration 16814s)",
+    "audio_wall_start": "08:40:46",
+    "source_video": "https://www.youtube.com/watch?v=MdCyV7zm-E0 (720p, 15819s, 1.49GiB)",
+    "screen_interval_sec": 3.0,
+    "screen_offset": "auto from wall clock (audio_wall_start)",
+    "ivod_page_attempted": "https://ivod.ly.gov.tw/Play/Full/300K/16948",
+    "ivod_enabled": false,
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "structured": true,
+    "punctuate": false,
+    "official": "林宜敬 部長",
+    "chair": "",
+    "llm": "Ollama qwen3.5:9b-mlx (local; no Qwen4/llama-server started by task)"
+  },
+  "metrics": {
+    "case": "2025-10-15 交通委員會（數位發展部業務報告質詢）",
+    "segments": 1170,
+    "unidentified": 206,
+    "unidentified_rate": 0.1761,
+    "turns": 38,
+    "member_turns": 38,
+    "carded_turns": 20,
+    "alerts": 20,
+    "members_with_cards": 12,
+    "one_card_per_member_rate": 0.6667,
+    "card_counts": {
+      "蔡其昌": 5,
+      "魯明哲": 3,
+      "何欣純": 1,
+      "林俊憲": 2,
+      "葛如鈞": 1,
+      "陳雪生": 2,
+      "廖先翔": 1,
+      "邱若華": 1,
+      "黃健豪": 1,
+      "郭國文": 1,
+      "羅美玲": 1,
+      "游顥": 1
+    },
+    "points_dist": {
+      "3": 4,
+      "4": 11,
+      "5": 5
+    },
+    "elapsed": 335.711,
+    "structured": true,
+    "strip_samples": 5048,
+    "strip_left_hits": 1023,
+    "strip_right_hits": 1248,
+    "strip_wall_hits": 2997,
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "source": "IVOD 16948 + YouTube MdCyV7zm-E0 720p",
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "official": "林宜敬 部長",
+    "chair": "",
+    "asr_segments": 1170,
+    "ocr_cache_frames": 5273,
+    "aligner_offset": 1673.0,
+    "time_offset": -1673.0
+  },
+  "timing": {
+    "rows": 3590,
+    "complete": 3590,
+    "rate": 1.0,
+    "actions": {
+      "identity": 1170,
+      "persist_segment": 1170,
+      "segment_process": 1170,
+      "turn_end": 20,
+      "structured": 20,
+      "persist_card": 20,
+      "notify": 20
+    },
+    "first_start_ms": 1797659338086,
+    "last_end_ms": 1797659673785,
+    "fields": [
+      "action",
+      "start_ms",
+      "end_ms",
+      "duration_ms",
+      "source",
+      "start_sec",
+      "member",
+      "detail",
+      "started_at",
+      "ended_at"
+    ]
+  },
+  "one_card": {
+    "distinct_labels": 12,
+    "max_cards_per_label": 5,
+    "labels_with_gt1": 4,
+    "counts": {
+      "蔡其昌": 5,
+      "魯明哲": 3,
+      "何欣純": 1,
+      "林俊憲": 2,
+      "葛如鈞": 1,
+      "陳雪生": 2,
+      "廖先翔": 1,
+      "邱若華": 1,
+      "黃健豪": 1,
+      "郭國文": 1,
+      "羅美玲": 1,
+      "游顥": 1
+    },
+    "one_card_per_member_rate": 0.6667
+  },
+  "source_counts": {
+    "LLM／Ollama（qwen3.5:9b-mlx）": 20
+  },
+  "points_dist": {
+    "5": 5,
+    "4": 11,
+    "3": 4
+  },
+  "screen": {
+    "samples": 5048,
+    "left_hits": 1023,
+    "right_hits": 1248,
+    "wall_hits": 2997,
+    "calibrated": true,
+    "degraded": false,
+    "left_names": {
+      "陳雪生": 110,
+      "洪孟楷": 36,
+      "許智傑": 59,
+      "陳素月": 129,
+      "徐富癸": 128,
+      "魯明哲": 158,
+      "何欣純": 114,
+      "林俊憲": 54,
+      "李昆澤": 74,
+      "邱若華": 5,
+      "萬美玲": 4,
+      "黃健豪": 133,
+      "游顥": 19
+    },
+    "right_names": {
+      "林宜敬": 1224,
+      "王誠明": 4,
+      "沈恆光": 1,
+      "蔡福隆": 19
+    }
+  },
+  "cross_card_flags": {},
+  "anomalies": [
+    "IVOD 發言名單降級：此場為 VOD 回放，正式 --ivod-page 嘗試 https://ivod.ly.gov.tw/Play/Full/300K/16948 解析不到 setStatusParm，ivod_enabled=false，依規格降級姓名條／唱名。",
+    "摘錄來源分布：{\"LLM／Ollama（qwen3.5:9b-mlx）\": 20}；退回原因：{\"Gemini：GEMINI_API_KEY 未設…\": 20}；未啟動 llama-server／Qwen4，摘錄依任務模型限制使用本機 Ollama qwen3.5:9b-mlx。",
+    "本場為 4h40m IVOD 完整音源重跑 ASR（Breeze-ASR-25-mlx-q8），非既有 DB 回放；ASR 與姓名條 OCR 以同一 main 模組同一 3 秒網格分前段平行預算，再由正式 run_pipeline replay_segments 產出卡片（未改 main 程式碼、未調參）。",
+    "音源牆鐘起點 08:40:46；YouTube 影像為 CNEWS 完整直播存檔 MdCyV7zm-E0（15819s、720p，畫面沿用國會頻道左右直式姓名條與牆鐘 overlay），以牆鐘自動對齊（aligner_offset=1673.0s、time_offset=-1673.0s）。",
+    "姓名條 OCR 自動牆鐘對齊：calibrated=True、結束時 degraded=False；取樣 5048 格、左命中 1023、右命中 1248、牆鐘命中 2997。",
+    "名冊未為本場調參／補名單；official=林宜敬 部長（IVOD 會議事由）。"
+  ]
+}

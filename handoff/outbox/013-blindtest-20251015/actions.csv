@@ -1,0 +1,12 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_precheck,1797657031233,1797657060000,28767,2026-12-19T13:10:31.233+08:00,2026-12-19T13:11:00.000+08:00,讀取 013 任務、STATUS、main commit 與 010 修法合併狀態
+precheck_main_contains_010,1797657060000,1797657120000,60000,2026-12-19T13:11:00.000+08:00,2026-12-19T13:12:00.000+08:00,確認 main=origin/main=66189dc9157f4e1cb0a8a849a6f96335a210332b，3bcb0f8 為 ancestor，main 樹無 handoff/
+locate_source_metadata,1797657120000,1797657256300,136300,2026-12-19T13:12:00.000+08:00,2026-12-19T13:14:16.300+08:00,查 IVOD 2025-10-15 交通委員會第3次全體委員會議完整影片 16948（音源 IVOD 300K m3u8、牆鐘起點 08:40:46）與 YouTube MdCyV7zm-E0（720p 影像，姓名條 OCR）；未使用公報／事後名單作生產輸入
+download_ivod_audio,1797657256300,1797657387117,130817,2026-12-19T13:14:16.300+08:00,2026-12-19T13:16:27.117+08:00,下載 IVOD 300K 音源（1682 段 TS 平行抓取後合併；16814s）
+download_youtube_720p,1797657256300,1797657477102,220802,2026-12-19T13:14:16.300+08:00,2026-12-19T13:17:57.102+08:00,下載 YouTube 720p 影像供姓名條 OCR（15819s，1.49GiB）
+write_draft_outbox_commit_c915ef5,1797657265699,1797657277000,11301,2026-12-19T13:14:25.699+08:00,2026-12-19T13:14:37.000+08:00,第 30 turn 前寫出並 commit 可評分 outbox 草稿（c915ef5）
+prepare_source,1797659337604,1797659337613,9,2026-12-19T13:48:57.604+08:00,2026-12-19T13:48:57.613+08:00,初始化正式 main 模組與 IVOD 名單嘗試；official=林宜敬 部長；OCR cache=5273 格、strip_samples=5048、calibrated=True、aligner_offset=1673.0
+asr_pass_breeze,1797657388696,1797659336631,1947935,2026-12-19T13:16:28.696+08:00,2026-12-19T13:48:56.631+08:00,第一前段：main Transcriber(Breeze-ASR-25-mlx-q8)＋SileroStreamSegmenter 逐段轉錄（音源 IVOD 16948；1170 段）
+name_strip_ocr_precompute,1797657477477,1797658219871,742394,2026-12-19T13:17:57.477+08:00,2026-12-19T13:30:19.871+08:00,第一前段：main ocr_strip_frame 同一 3 秒網格平行預算 5273 格
+run_production_replay,1797659338085,1797659673796,335711,2026-12-19T13:48:58.085+08:00,2026-12-19T13:54:33.796+08:00,正式 run_pipeline replay：姓名條 OCR 3 秒序列掛入、IVOD 名單嘗試、structured 摘錄（本機 Ollama qwen3.5:9b-mlx）、一人一卡／跨卡規則；IVOD VOD 降級
+write_final_outbox,1797659676130,1797659676130,0,2026-12-19T13:54:36.130+08:00,2026-12-19T13:54:36.130+08:00,彙整卡片原文、timing.csv、metrics、report、actions.csv 並 commit（outbox）
