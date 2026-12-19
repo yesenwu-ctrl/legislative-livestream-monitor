@@ -2,9 +2,11 @@
 
 兩項功能都不改變原始逐字稿／卡片本文，只新增可稽核標記：
 1. detect_cross_card_contradictions：
-   同一會議、卡片主題關鍵詞有交集、相同數字，但方向詞相反
-   （最低/最高、至少/至多、增加/減少…）→ 兩卡都列「跨卡矛盾待核對」，
-   附對方卡號、原文句與方向詞。
+   (a) 同一會議、卡片主題關鍵詞有交集、相同數字，但方向詞相反
+       （最低/最高、至少/至多、增加/減少…）
+   (b) 同會議、同具體主題關鍵詞且與數字同句、同單位量級但數字不同
+       （例 790萬 vs 480萬）
+   → 兩卡都列「跨卡矛盾待核對」，附對方卡號、原文句與數字/方向詞。
 2. 歸屬證據 basis：
    必須引用實際證據（姓名條命中時間、IVOD 發言名單、主席唱名原句），
    禁止「官員名冊職稱＋原文語意比對」這類罐頭模板。
@@ -59,8 +61,17 @@ def _keywords_of(card: dict) -> set[str]:
 
 
 def _iter_card_texts(card: dict):
-    """逐筆產出 (part, text)；part 例如 '質詢重點1' 或 '回應主要:林宜敬1'。"""
-    for i, p in enumerate(card.get("points") or [], 1):
+    """逐筆產出 (part, text)；part 例如 '質詢重點1' 或 '回應主要:林宜敬1'。
+
+    含摘要（summary）：跨卡矛盾常出現在摘要（例：790 萬只在 #7 摘要）。
+    """
+    pts = card.get("points") or []
+    if isinstance(pts, str):
+        try:
+            pts = json.loads(pts)
+        except Exception:
+            pts = [pts]
+    for i, p in enumerate(pts, 1):
         if str(p).strip():
             yield f"質詢重點{i}", str(p)
     resp = card.get("responders") or []
@@ -75,6 +86,9 @@ def _iter_card_texts(card: dict):
         for i, p in enumerate(r.get("points") or [], 1):
             if str(p).strip():
                 yield f"回應{role}:{name}{i}", str(p)
+    summary = str(card.get("summary") or "").strip()
+    if summary:
+        yield "摘要", summary
 
 
 def _sentence_around(text: str, pos: int) -> str:
@@ -124,6 +138,172 @@ def extract_direction_number_claims(text: str) -> list[dict]:
                 "quote": _sentence_around(text, abs_pos) or clause.strip(),
             })
     return claims
+
+
+_QUANT_MEASURES = ("元", "人", "筆", "件", "家", "個", "案", "次", "項",
+                   "名", "台", "輛", "品牌", "席", "張", "份")
+_QUANT_RE = re.compile(
+    r"(?<![A-Za-z0-9.,])(\d[\d,]*(?:\.\d+)?)\s*"
+    r"(?:(萬|億)\s*)?(?:(%|％)\s*)?"
+    r"(" + "|".join(_QUANT_MEASURES) + r")?")
+# 機關／程序泛用詞：不得只靠這些字就把不同卡的不同數字當同主題矛盾
+_GENERIC_TOPIC_KEYWORDS = {
+    "數位發展部", "數位部", "數發部", "數位產業署", "數產署", "資通安全署",
+    "資安署", "交通部", "交通委員會", "立法院", "行政院", "公共工程委員會",
+    "工程會", "國家通訊傳播委員會", "ncc", "經濟部", "國發會", "國科會",
+    "預算", "質詢", "質詢重點", "回應", "報告", "會議", "政策", "法案",
+}
+
+
+def _quant_unit_key(scale: str, percent: str, measure: str) -> str:
+    if percent:
+        return "%"
+    if scale:
+        return scale
+    if measure in _QUANT_MEASURES:
+        return measure
+    return ""
+
+
+def _claim_display(number: str, scale: str, percent: str,
+                   measure: str) -> str:
+    if percent:
+        return number + "%"
+    return number + (scale or "") + (measure or "")
+
+
+_CLAUSE_REF_RE = re.compile(
+    r"^\s*(?:該|此|其|這|上述|前述|前揭|其中|同樣|平臺|平台|會員|消費者|用戶)")
+
+
+def _specific_topic_keywords(card: dict, sentence: str,
+                             num_start: int = 0) -> set[str]:
+    """卡片的具體主題關鍵詞中，實際與該數字同子句者（避免泛機關詞與
+    同句他案數字誤配，例：91APP 480萬會員，易遊網約70萬人）。"""
+    clauses = list(re.finditer(r"[^，,；;]+", sentence))
+    if not clauses:
+        return set()
+    ci = 0
+    for i, cm in enumerate(clauses):
+        if cm.start() <= num_start <= cm.end():
+            ci = i
+            break
+    cur = clauses[ci].group(0)
+    kws = list(_keywords_of(card))
+
+    def in_text(k, text):
+        tn = _norm_keyword(text)
+        return k in tn
+
+    out = {k for k in kws if k and k not in _GENERIC_TOPIC_KEYWORDS
+           and len(k) >= 2 and in_text(k, cur)}
+    # 逗號後以「該平臺…」等指代延續時，可沿用前一子句的主題關鍵詞；
+    # 但若新子句開頭是另一具名對象（例：易遊網），不得繼承。
+    if not out and ci > 0:
+        prefix = cur[:max(0, num_start - clauses[ci].start())]
+        if _CLAUSE_REF_RE.match(prefix):
+            prev = clauses[ci - 1].group(0)
+            out = {k for k in kws if k and k not in _GENERIC_TOPIC_KEYWORDS
+                   and len(k) >= 2 and in_text(k, prev)}
+    return out
+
+
+def extract_numeric_claims(card: dict, text: str,
+                           part: str = "") -> list[dict]:
+    """抽出「數字＋量級／單位」宣稱，並記錄同句的具體主題關鍵詞。"""
+    raw = str(text or "")
+    claims = []
+    # 以句為單位，確保主題關鍵詞與數字在同句（零新增誤標）
+    for sent_m in re.finditer(r"[^。！？!?\n]+[。！？!?]?", raw):
+        sent = sent_m.group(0)
+        for m in _QUANT_RE.finditer(sent):
+            number_raw = _norm_number(m.group(1))
+            scale = m.group(2) or ""
+            percent = m.group(3) or ""
+            if percent == "％":
+                percent = "%"
+            measure = m.group(4) or ""
+            # 排除日期／時間量詞（月日年天週）與無單位純數字（除非有量級）
+            if not (scale or percent or measure):
+                continue
+            # 排除 91APP 這類英數專名內的數字
+            end = m.end()
+            if end < len(sent) and re.match(r"[A-Za-z]", sent[end]):
+                continue
+            # 日期 10月...、11月... 之類（月日年不在量詞清單，已自然排除）
+            unit_key = _quant_unit_key(scale, percent, measure)
+            if not unit_key:
+                continue
+            local_kws = _specific_topic_keywords(card, sent, m.start())
+            claims.append({
+                "number": number_raw,
+                "scale": scale,
+                "percent": percent,
+                "measure": measure,
+                "unit_key": unit_key,
+                "display": _claim_display(number_raw, scale, percent,
+                                          measure),
+                "quote": _sentence_around(raw, sent_m.start()).strip()
+                         or sent.strip(),
+                "local_keywords": local_kws,
+                "part": part,
+            })
+    return claims
+
+
+def _detect_different_number_findings(card_infos) -> list[dict]:
+    """同會議、同具體主題關鍵詞（且與雙方數字同句）、同單位量級但數字不同
+    → 兩卡都標「跨卡矛盾待核對」。"""
+    claims = []
+    for ci in card_infos:
+        for part, text in _iter_card_texts(ci["raw"]):
+            for cl in extract_numeric_claims(ci["raw"], text, part):
+                claims.append({**cl, "card_id": ci["id"],
+                               "case": ci["case"],
+                               "member": ci["member"]})
+    findings, seen = [], set()
+    for i, a in enumerate(claims):
+        for b in claims[i + 1:]:
+            if a["card_id"] == b["card_id"] or a["case"] != b["case"]:
+                continue
+            if a["unit_key"] != b["unit_key"]:
+                continue
+            try:
+                same_num = float(a["number"]) == float(b["number"])
+            except Exception:
+                same_num = a["number"] == b["number"]
+            if same_num:
+                continue
+            shared = a["local_keywords"] & b["local_keywords"]
+            if not shared:
+                continue
+            ca, cb = a["card_id"], b["card_id"]
+            nums = sorted([a["display"], b["display"]])
+            key = (tuple(sorted([str(ca), str(cb)])), tuple(nums),
+                   tuple(sorted(shared)))
+            if key in seen:
+                continue
+            seen.add(key)
+            findings.append({
+                "kind": "different_number",
+                "case": a["case"],
+                "number": a["display"],
+                "number_a": a["display"],
+                "number_b": b["display"],
+                "shared_keywords": sorted(shared),
+                "card_a_id": ca,
+                "card_a_member": a["member"],
+                "card_a_part": a["part"],
+                "card_a_direction": "",
+                "card_a_quote": a["quote"],
+                "card_b_id": cb,
+                "card_b_member": b["member"],
+                "card_b_part": b["part"],
+                "card_b_direction": "",
+                "card_b_quote": b["quote"],
+                "status": "跨卡矛盾待核對",
+            })
+    return findings
 
 
 def _as_cards(cards):
@@ -185,6 +365,7 @@ def detect_cross_card_contradictions(cards) -> list[dict]:
                 continue
             seen.add(key)
             findings.append({
+                "kind": "direction",
                 "case": a["case"],
                 "number": a["number"],
                 "shared_keywords": sorted(shared),
@@ -200,6 +381,8 @@ def detect_cross_card_contradictions(cards) -> list[dict]:
                 "card_b_quote": b["quote"],
                 "status": "跨卡矛盾待核對",
             })
+    # 010：同主題不同數字（例 790萬 vs 480萬）也要標待核對
+    findings.extend(_detect_different_number_findings(card_infos))
     return findings
 
 
@@ -211,6 +394,18 @@ def cross_card_annotations(findings) -> dict:
              f["card_a_quote"])
         b = (f["card_b_id"], f["card_b_member"], f["card_b_direction"],
              f["card_b_quote"])
+        if f.get("kind") == "different_number":
+            na = f.get("number_a") or f.get("number")
+            nb = f.get("number_b") or f.get("number")
+            notes[f["card_a_id"]].append(
+                f"跨卡矛盾待核對（同主題不同數字）：與 #{b[0]} {b[1]}"
+                f"「{b[3]}」數字不一致（{na} vs {nb}；共同關鍵詞 "
+                f"{'、'.join(f['shared_keywords'])}）")
+            notes[f["card_b_id"]].append(
+                f"跨卡矛盾待核對（同主題不同數字）：與 #{a[0]} {a[1]}"
+                f"「{a[3]}」數字不一致（{nb} vs {na}；共同關鍵詞 "
+                f"{'、'.join(f['shared_keywords'])}）")
+            continue
         notes[f["card_a_id"]].append(
             f"跨卡矛盾待核對：與 #{b[0]} {b[1]}「{b[3]}」方向相反"
             f"（同數字 {f['number']}：{a[2]} vs {b[2]}；共同關鍵詞 "

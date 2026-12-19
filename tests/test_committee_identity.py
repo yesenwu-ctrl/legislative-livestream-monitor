@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from monitor.alert_format import (filter_responders, guard_role_reversal,
-                                  rule_responders)
+                                  render_text, rule_responders)
 from monitor.committee import IdentityLock, classify_role
 from monitor.extract import NameRoster
 from monitor.keywords import load_keywords
@@ -60,13 +60,61 @@ class IdentityPriorityTests(unittest.TestCase):
         member, note, _ = lock.resolve(20, "林俊憲", "質詢")
         self.assertEqual(member, "林俊憲")
 
-    def test_short_strip_fills_unknown_voice(self):
+    def test_short_strip_does_not_fill_unknown_voice(self):
+        # 010：短暫命中（未達 60 秒一致／≤4 格）不得單獨決定身分；
+        # 無 IVOD 或主席唱名佐證 → 保留未辨識並標待核對，不產假卡。
         strip = SimpleNamespace(confirmed_name=lambda t: "",
-                                member_at=lambda t: "許智傑")
+                                member_at=lambda t: "許智傑",
+                                pair_at=lambda t: ("許智傑", "", "", ""))
         lock = IdentityLock(roster=_roster(), strip=strip)
-        member, note, _ = lock.resolve(20, "委員（未辨識）", "質詢")
-        self.assertEqual(member, "許智傑")
-        self.assertIn("補位", note)
+        member, note, ev = lock.resolve(20, "委員（未辨識）", "質詢")
+        self.assertEqual(member, "委員（未辨識）")
+        self.assertIn("待核對", note)
+        self.assertNotIn("補位", note)
+        self.assertEqual(ev.get("strip_short"), "許智傑")
+
+    def test_short_strip_conflict_marks_pending_keeps_voice(self):
+        strip = SimpleNamespace(confirmed_name=lambda t: "",
+                                member_at=lambda t: "許智傑",
+                                pair_at=lambda t: ("許智傑", "", "", ""))
+        lock = IdentityLock(roster=_roster(), strip=strip)
+        member, note, _ = lock.resolve(20, "林俊憲", "質詢")
+        self.assertEqual(member, "林俊憲")
+        self.assertIn("待核對", note)
+
+    def test_report_phase_never_produces_questioning_card(self):
+        # 主席請官員業務報告後，即使段落命中關鍵詞也不得產質詢卡
+        r = _roster()
+        segments = [
+            (0, 4, "首先我們請數位發展部林宜敬部長報告"),
+            (5, 9, "本會針對數位產業署與電子商務業務報告如下"),
+            (10, 14, "本署已執行電子商務預算凍結相關說明"),
+            (20, 24, "現在我們進行詢答，請邱若華委員發言"),
+            (30, 34, "謝謝主席，我要請問數位產業署電商退訂困難請說明"),
+        ]
+        rows = [{"start_sec": s, "end_sec": e, "text": t}
+                for s, e, t in segments]
+        class Cap:
+            def notify(self, alert, alert_id=None):
+                pass
+            def notify_followup(self, follow):
+                pass
+        d = tempfile.mkdtemp()
+        store = Store(Path(d) / "t.db")
+        sid = store.start_session("dev")
+        run_pipeline(
+            iter([]), keywords=KW, store=store, session_id=sid,
+            notifier=Cap(), roster=r, official="林宜敬 部長",
+            structured=False, replay_segments=rows, followup_seconds=0)
+        alerts = store.conn.execute(
+            "SELECT member, start_sec FROM alerts ORDER BY id").fetchall()
+        suppressed = store.conn.execute(
+            "SELECT reason FROM committee_suppressed").fetchall()
+        store.close()
+        self.assertEqual(len(alerts), 1, "報告段不得產卡，只留委員質詢卡")
+        self.assertEqual(alerts[0][0], "邱若華")
+        self.assertGreaterEqual(alerts[0][1], 30)
+        self.assertTrue(any("report" in (row[0] or "") for row in suppressed))
 
     def test_ivod_boundary_does_not_override_alone(self):
         ivod = SimpleNamespace(speaking_at=lambda t: "邱若華",
@@ -112,6 +160,67 @@ class RoleReversalGuardTests(unittest.TestCase):
         # 部長回答句子不得留在委員質詢重點
         self.assertFalse(any("跟委員報告" in p for p in out["points"]))
         self.assertTrue(any("委員要求" in p for p in out["points"]))
+
+    def test_main_without_response_says_explicitly_and_keeps_aux(self):
+        out = {"points": ["委員要求兩週內提出報告", "委員追問執行進度",
+                          "委員要求提供書面資料"],
+               "responders": [
+                   {"role": "主要", "name": "林宜敬", "title": "部長",
+                    "note": "", "points": []},
+                   {"role": "輔助", "name": "黃雅萍", "title": "副署長",
+                    "note": "01:00 原文「請副署長」後接手（規則式）",
+                    "points": ["已啟動第三方檢測"]},
+               ]}
+        r = _roster()
+        guard_role_reversal(out, "請林部長說明，請副署長補充",
+                            officials=r.officials, roster=r,
+                            questioner="邱若華", chair="林俊憲",
+                            primary_official="林宜敬 部長")
+        self.assertEqual(out["responders"][0]["role"], "主要")
+        self.assertIn("主要受質詢人未回應",
+                      out["responders"][0]["points"])
+        self.assertTrue(any(x["role"] == "輔助" and x["name"] == "黃雅萍"
+                            for x in out["responders"]))
+
+    def test_structure_dump_as_primary_response_becomes_explicit_no_response(self):
+        out = {"points": ["委員要求說明掃描時程", "委員追問補救方式",
+                          "委員要求提供防護軟體"],
+               "responders": [
+                   {"role": "主要", "name": "林宜敬", "title": "部長",
+                    "note": "",
+                    "points": ["{'role': '輔助', 'name': '王誠明', 'points': []}。"]},
+                   {"role": "輔助", "name": "黃雅萍", "title": "副署長",
+                    "note": "01:49:43 原文「請副署長」（規則式）",
+                    "points": []},
+               ]}
+        r = _roster()
+        guard_role_reversal(out, "請部長說明，請署長補充",
+                            officials=r.officials, roster=r,
+                            questioner="邱若華", chair="林俊憲",
+                            primary_official="林宜敬 部長")
+        self.assertEqual(out["responders"][0]["points"],
+                         ["主要受質詢人未回應"])
+        self.assertTrue(any(x["role"] == "輔助" and x["name"] == "黃雅萍"
+                            for x in out["responders"]))
+
+    def test_placeholder_points_replaced_by_rule_excerpt_marked(self):
+        out = {"points": ["委員指出電子商務退訂困難，業者仍自動扣款。",
+                          "（原文要點不足）"],
+               "responders": [{"role": "主要", "name": "林宜敬",
+                               "title": "部長", "note": "",
+                               "points": ["（原文要點不足）"]}]}
+        r = _roster()
+        src = ("委員指出電子商務退訂困難，業者仍自動扣款。"
+               "委員要求兩週內提出書面報告。"
+               "委員追問境外平臺處理機制。")
+        guard_role_reversal(out, src, officials=r.officials, roster=r,
+                            questioner="邱若華", chair="林俊憲",
+                            primary_official="林宜敬 部長")
+        dumped = json.dumps(out, ensure_ascii=False)
+        self.assertNotIn("（原文要點不足）", dumped)
+        self.assertTrue(3 <= len(out["points"]) <= 5)
+        self.assertTrue(out.get("rule_excerpt"))
+        self.assertIn("（規則式摘錄）", render_text(out))
 
     def test_filter_responders_rejects_committee_names(self):
         out = {"points": ["p"], "responders": [

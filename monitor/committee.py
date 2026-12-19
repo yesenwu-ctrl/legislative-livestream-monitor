@@ -107,11 +107,22 @@ class IdentityLock:
                 note += f"（唱名={voice or '—'}／IVOD={ivod_name or '—'}／" \
                         f"姓名條={strip_name or '—'}）"
             return (member or voice), note, evidence
-        # 唱名未辨識：姓名條平滑訊號可補位（不需 60 秒否決權）
-        if voice in UNKNOWN and strip_smooth:
-            return strip_smooth, f"姓名條補位：{strip_smooth}", evidence
-        if voice in UNKNOWN and strip_name:
-            return strip_name, f"姓名條補位：{strip_name}", evidence
+        # 短暫／未達 60 秒連續一致的姓名條命中不得單獨決定身分：
+        # 必須與 IVOD 名單或主席唱名一致才鎖定；無唱名佐證時保留未辨識
+        # 並標【待核對】，由 pipeline 抑制質詢卡（不產假卡）。
+        if strip_smooth:
+            evidence["strip_short"] = strip_smooth
+            if voice in UNKNOWN:
+                return voice, (
+                    f"【待核對】姓名條短暫命中：{strip_smooth}"
+                    "（未達60秒持續一致，無IVOD名單或主席唱名佐證，不鎖定身分）"
+                ), evidence
+            if voice != strip_smooth:
+                return voice, (
+                    f"【待核對】短暫姓名條與唱名不一致：唱名={voice}／"
+                    f"姓名條={strip_smooth}（未達60秒持續一致，保留唱名）"
+                ), evidence
+            return voice, f"姓名條短暫佐證一致：{voice}", evidence
         return voice, "", evidence
 
     def respondent_at(self, t: float) -> str:
