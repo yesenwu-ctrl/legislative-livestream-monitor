@@ -1,0 +1,9 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_inspect_env,1797644037133,1797644125443,88310,2026-12-19T09:33:57.133+08:00,2026-12-19T09:35:25.443+08:00,讀取任務、010 分支／outbox、main 64da6b9、009/010 回歸資料與程式碼
+merge_candidate_010,1797644133769,1797644137786,4017,2026-12-19T09:35:33.769+08:00,2026-12-19T09:35:37.786+08:00,origin/handoff-task/010 併入目前在 main 的 011 分支，排除 handoff/outbox，候選 merge commit 66189dc
+full_tests_candidate_tree,1797644141229,1797644222705,81476,2026-12-19T09:35:41.229+08:00,2026-12-19T09:37:02.705+08:00,"候選合併樹全套 unittest：Ran 313 tests in 81.045s, OK（0 fail/error/skip）；通過後才更新 main"
+update_and_push_main,1797644233617,1797644236130,2513,2026-12-19T09:37:13.617+08:00,2026-12-19T09:37:16.130+08:00,main 64da6b9 fast-forward 至 66189dc 並 push origin main
+prepare_regression_scripts,1797644236130,1797644277057,40927,2026-12-19T09:37:16.130+08:00,2026-12-19T09:37:57.057+08:00,準備新 main 的 91APP 與 2026-11-18 開發場回歸腳本（沿用 010 正式路徑設定）
+run_91app_new_main,1797644277057,1797644310110,33053,2026-12-19T09:37:57.057+08:00,2026-12-19T09:38:30.110+08:00,"91APP 正式路徑基準重跑（新 main 66189dc, structured, Ollama qwen3.5:9b-mlx）"
+run_1118_production_regression_new_main,1797644319426,1797645764037,1444611,2026-12-19T09:38:39.426+08:00,2026-12-19T10:02:44.037+08:00,2026-11-18 651 段回放＋真實姓名條 OCR（3 秒步進 2871 格）＋IVOD 嘗試＋structured（新 main 66189dc）
+write_final_outbox,1797645764037,1797645875121,111084,2026-12-19T10:02:44.037+08:00,2026-12-19T10:04:35.121+08:00,生成 011 outbox（report/cards/91app-check/run-metrics/timing/actions/suppressed/turns）
