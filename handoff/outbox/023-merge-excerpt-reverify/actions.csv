@@ -1,0 +1,2 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_and_inspect,1797740508390,1797740690758,182368,2026-12-20T12:21:48.390+08:00,2026-12-20T12:24:50.758+08:00,讀取任務與既有 017a／017b／022 報告與 main 基準
