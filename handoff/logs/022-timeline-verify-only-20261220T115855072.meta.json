@@ -1,0 +1,44 @@
+{
+  "task": "022-timeline-verify-only",
+  "status": "待評分",
+  "start": "2026-12-20T11:58:55.072+08:00",
+  "end": "2026-12-20T12:16:44.676+08:00",
+  "pi_version": "1.8.0",
+  "limits_effective": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "limits_note": "pi 1.8.0 無原生 --max-turns/--max-cost；橋接層由 JSON 事件流 turn_end 與 cost.total 即時計數並終止",
+  "attempts": 1,
+  "returncode": 0,
+  "turns": 36,
+  "cost_usd": 0.061351,
+  "duration_sec": 1066.724,
+  "main_sha_before": "c05e890cb97d6031f04b6bff473dea229c825294",
+  "main_sha_after": "c05e890cb97d6031f04b6bff473dea229c825294",
+  "main_changed": false,
+  "merge_approved": false,
+  "cleaned_processes": [],
+  "cleaned_processes_final": [],
+  "worktree": "/Users/wusen/agent-bridge/worktrees/022-timeline-verify-only",
+  "task_branch": "handoff-task/022-timeline-verify-only",
+  "outbox_files": [
+    "022-timeline-verify-only/actions.csv",
+    "022-timeline-verify-only/cards-1118-main.md",
+    "022-timeline-verify-only/cards-summary.csv",
+    "022-timeline-verify-only/cross-card-flags.csv",
+    "022-timeline-verify-only/report.md",
+    "022-timeline-verify-only/run-metrics.json",
+    "022-timeline-verify-only/suppressed-1118.csv",
+    "022-timeline-verify-only/test-results.txt",
+    "022-timeline-verify-only/timing.csv",
+    "022-timeline-verify-only/turns-1118.csv",
+    "022-timeline-verify-only/unidentified-1118.csv"
+  ],
+  "json_logs": [
+    "handoff/logs/022-timeline-verify-only-20261220T115855072-pi-events-attempt1.jsonl",
+    "handoff/logs/022-timeline-verify-only-20261220T115855072-pi-stderr-attempt1.log"
+  ],
+  "task_branch_status": "no-code-changes"
+}

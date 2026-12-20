@@ -1,0 +1,453 @@
+{
+  "task": "022-timeline-verify-only",
+  "status": "待評分",
+  "task_branch": "handoff-task/022-timeline-verify-only",
+  "verified_commit": "c05e890cb97d6031f04b6bff473dea229c825294",
+  "code_base": "main c05e890cb9（021 merge；本任務未修改任何 code、未合併）",
+  "task_start_ms": 1797739135072,
+  "task_started_at": "2026-12-20T11:58:55.072+08:00",
+  "report_end_ms": 1797740196799,
+  "report_end_at": "2026-12-20T12:16:36.799+08:00",
+  "regression_1118": {
+    "run_start_ms": 1797739338546,
+    "run_started_at": "2026-12-20T12:02:18.546+08:00",
+    "run_end_ms": 1797739628055,
+    "run_ended_at": "2026-12-20T12:07:08.055+08:00",
+    "duration_ms": 289509,
+    "action_shell_start_ms": 1797739338172,
+    "action_shell_end_ms": 1797739628527,
+    "alerts": 9,
+    "card_counts": {
+      "萬美玲": 1,
+      "洪孟楷": 1,
+      "林俊憲": 1,
+      "許智傑": 1,
+      "邱若華": 1,
+      "賴士葆": 1,
+      "黃健豪": 1,
+      "李昆澤": 1,
+      "王安祥": 1
+    },
+    "points_dist": {
+      "1": 1,
+      "2": 1,
+      "3": 1,
+      "4": 3,
+      "5": 3
+    },
+    "card_names": [
+      "李昆澤",
+      "林俊憲",
+      "洪孟楷",
+      "王安祥",
+      "萬美玲",
+      "許智傑",
+      "賴士葆",
+      "邱若華",
+      "黃健豪"
+    ],
+    "sources": {
+      "規則式": 7,
+      "本機": 2
+    },
+    "source_per_card": [
+      {
+        "alert_id": 1,
+        "member": "萬美玲",
+        "start_sec": 2168.544,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 4,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      },
+      {
+        "alert_id": 2,
+        "member": "洪孟楷",
+        "start_sec": 2676.576,
+        "source": "本機",
+        "source_raw": "LLM／Ollama（qwen3.5:9b-mlx）",
+        "points": 5,
+        "fallback_reason": "Gemini 429→本機 Ollama"
+      },
+      {
+        "alert_id": 3,
+        "member": "林俊憲",
+        "start_sec": 3784.384,
+        "source": "本機",
+        "source_raw": "LLM／Ollama（qwen3.5:9b-mlx）",
+        "points": 4,
+        "fallback_reason": "Gemini 429→本機 Ollama"
+      },
+      {
+        "alert_id": 4,
+        "member": "許智傑",
+        "start_sec": 4709.056,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 1,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      },
+      {
+        "alert_id": 5,
+        "member": "邱若華",
+        "start_sec": 5315.296,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 2,
+        "fallback_reason": "Gemini 429→Ollama 逾時→規則式"
+      },
+      {
+        "alert_id": 6,
+        "member": "賴士葆",
+        "start_sec": 6367.328,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 4,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      },
+      {
+        "alert_id": 7,
+        "member": "黃健豪",
+        "start_sec": 7461.632,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 3,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      },
+      {
+        "alert_id": 8,
+        "member": "李昆澤",
+        "start_sec": 8329.664,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 5,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      },
+      {
+        "alert_id": 9,
+        "member": "王安祥",
+        "start_sec": 8878.624,
+        "source": "規則式",
+        "source_raw": "規則式",
+        "points": 5,
+        "fallback_reason": "Gemini 429→Ollama 500→規則式"
+      }
+    ],
+    "llm_log_stats": {
+      "gemini_429": 16,
+      "gemini_fail_lines": 9,
+      "ollama_timeout_lines": 0,
+      "ollama_timeout_retry": 0,
+      "ollama_timeout_final": 0,
+      "ollama_fail_lines": 7,
+      "ollama_http_500": 12,
+      "ollama_timeout_error": 2,
+      "timeout_count": 0
+    },
+    "primary_response_blank_cards": 0,
+    "primary_response_blank_members": [],
+    "auxiliary_response_blank_count": 4,
+    "auxiliary_response_blank_details": [
+      "#2 洪孟楷／蔡福隆",
+      "#6 賴士葆／林俊秀",
+      "#8 李昆澤／林俊秀",
+      "#9 王安祥／王誠明"
+    ],
+    "one_card_per_member_rate": 1.0,
+    "multi_cards": {},
+    "fake_card_count": 0,
+    "fake_cards": [],
+    "missing_cards": [],
+    "unidentified": 32,
+    "unidentified_rate": 0.0492,
+    "segments": 651,
+    "turns": 15,
+    "member_turns": 13,
+    "carded_turns": 10,
+    "suppressed": 29,
+    "stats": {
+      "segments": 651,
+      "alerts": 9,
+      "turns": 15,
+      "suppressed": 29,
+      "merged_cards": 0,
+      "turns_reconciled": 0
+    },
+    "cross_card_flag_rows": 2,
+    "cross_card_flag_groups": 1,
+    "cross_card_flags": [
+      [
+        6,
+        "賴士葆",
+        "跨卡矛盾待核對（同主題不同數字）：與 #7 黃健豪「那像91APP它有480萬人左右如果你真的把它罰到就算罰到上限1500萬。」數字不一致（790萬筆 vs 480萬人；共同關鍵詞 91app）"
+      ],
+      [
+        7,
+        "黃健豪",
+        "跨卡矛盾待核對（同主題不同數字）：與 #6 賴士葆「這個總共790萬筆的資料開價2997美元不到3千塊美金啦以臺幣1塊錢對32塊錢比每一筆不到0.01的一分。」數字不一致（480萬人 vs 790萬筆；共同關鍵詞 91app）"
+      ]
+    ],
+    "strip_samples": 2871,
+    "strip_cache_hits": 2871,
+    "strip_left_hits": 546,
+    "strip_right_hits": 546,
+    "strip_wall_hits": 976,
+    "strip_source": "同一 2026-11-18 720p 影片 3 秒 OCR 訊號快取（/private/tmp/pi-011b/run_results.json；原樣重用，不重跑 OCR）",
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "ivod_degraded": true,
+    "settings": {
+      "structured": true,
+      "punctuate": false,
+      "llm_attempt": "Gemini 優先（9/9 HTTP 429 月額上限）→ 本機 Ollama qwen3.5:9b-mlx；本機 2/9 成功、7/9 失敗（6×HTTP 500、1×TimeoutError）→ 規則式 7 卡",
+      "qwen4_used": false,
+      "blindtest_used": false
+    }
+  },
+  "timing": {
+    "timing.csv": {
+      "rows": 1990,
+      "complete": 1990,
+      "rate": 1.0,
+      "actions": {
+        "identity": 651,
+        "persist_segment": 651,
+        "segment_process": 651,
+        "turn_end": 9,
+        "structured": 9,
+        "persist_card": 9,
+        "notify": 9,
+        "merge_cards": 1
+      },
+      "first_start_ms": 1797739339065,
+      "last_end_ms": 1797739627966,
+      "fields": [
+        "action",
+        "start_ms",
+        "end_ms",
+        "duration_ms",
+        "source",
+        "start_sec",
+        "member",
+        "detail",
+        "started_at",
+        "ended_at"
+      ]
+    }
+  },
+  "tests": {
+    "start_ms": 1797739664157,
+    "end_ms": 1797740139593,
+    "duration_ms": 475436,
+    "rc": 0,
+    "result": "Ran 332 tests in 470.213s, OK"
+  },
+  "comparison_017b": {
+    "run_start_ms": 1797678004887,
+    "run_end_ms": 1797678135829,
+    "alerts": 9,
+    "one_card_per_member_rate": 1.0,
+    "fake_card_count": 0,
+    "unidentified": 32,
+    "unidentified_rate": 0.0492,
+    "turns": 15,
+    "member_turns": 13,
+    "carded_turns": 9,
+    "timing_rows": 1990,
+    "timing_complete": 1990,
+    "timing_rate": 1.0,
+    "sources": {
+      "本機": 9
+    },
+    "points_dist": {
+      "3": 1,
+      "4": 5,
+      "5": 3
+    },
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false
+  },
+  "supplemental_021_cut_measurement": {
+    "013": {
+      "legacy": {
+        "case": "013",
+        "mode": "legacy",
+        "offset": 1673.0,
+        "calibrated": true,
+        "signals": 5048,
+        "signals_left": 1023,
+        "segments": 1170,
+        "unidentified": 161,
+        "unidentified_rate": 0.1376,
+        "turns": 84,
+        "member_turns": 71,
+        "carded_turns": 43,
+        "alerts": 16,
+        "members_with_cards": 16,
+        "one_card_per_member_rate": 1.0,
+        "card_counts": {
+          "許智傑": 1,
+          "蔡其昌": 1,
+          "陳素月": 1,
+          "徐富癸": 1,
+          "魯明哲": 1,
+          "何欣純": 1,
+          "李昆澤": 1,
+          "林俊憲": 1,
+          "葛如鈞": 1,
+          "陳雪生": 1,
+          "廖先翔": 1,
+          "邱若華": 1,
+          "黃健豪": 1,
+          "郭國文": 1,
+          "羅美玲": 1,
+          "游顥": 1
+        },
+        "stats": {
+          "segments": 1170,
+          "alerts": 33,
+          "turns": 84,
+          "suppressed": 72,
+          "merged_cards": 9,
+          "turns_reconciled": 0
+        }
+      },
+      "fixed": {
+        "case": "013",
+        "mode": "fixed",
+        "offset": 1673.0,
+        "calibrated": true,
+        "signals": 5048,
+        "signals_left": 1023,
+        "segments": 1170,
+        "unidentified": 112,
+        "unidentified_rate": 0.0957,
+        "turns": 33,
+        "member_turns": 23,
+        "carded_turns": 21,
+        "alerts": 16,
+        "members_with_cards": 16,
+        "one_card_per_member_rate": 1.0,
+        "card_counts": {
+          "洪孟楷": 1,
+          "蔡其昌": 1,
+          "陳素月": 1,
+          "徐富癸": 1,
+          "魯明哲": 1,
+          "林俊憲": 1,
+          "葛如鈞": 1,
+          "李昆澤": 1,
+          "廖先翔": 1,
+          "陳雪生": 1,
+          "邱若華": 1,
+          "賴士葆": 1,
+          "郭國文": 1,
+          "羅美玲": 1,
+          "黃健豪": 1,
+          "游顥": 1
+        },
+        "stats": {
+          "segments": 1170,
+          "alerts": 20,
+          "turns": 33,
+          "suppressed": 58,
+          "merged_cards": 4,
+          "turns_reconciled": 0
+        }
+      }
+    },
+    "018": {
+      "legacy": {
+        "case": "018",
+        "mode": "legacy",
+        "offset": 897.0,
+        "calibrated": true,
+        "signals": 4937,
+        "signals_left": 1375,
+        "segments": 1129,
+        "unidentified": 89,
+        "unidentified_rate": 0.0788,
+        "turns": 88,
+        "member_turns": 85,
+        "carded_turns": 56,
+        "alerts": 18,
+        "members_with_cards": 18,
+        "one_card_per_member_rate": 1.0,
+        "card_counts": {
+          "洪孟楷": 1,
+          "李昆澤": 1,
+          "林國成": 1,
+          "陳素月": 1,
+          "林俊憲": 1,
+          "徐富癸": 1,
+          "邱若華": 1,
+          "蔡其昌": 1,
+          "葛如鈞": 1,
+          "黃健豪": 1,
+          "劉書彬": 1,
+          "張雅琳": 1,
+          "翁曉玲": 1,
+          "魯明哲": 1,
+          "葉元之": 1,
+          "廖先翔": 1,
+          "游顥": 1,
+          "王鴻薇": 1
+        },
+        "stats": {
+          "segments": 1129,
+          "alerts": 40,
+          "turns": 88,
+          "suppressed": 44,
+          "merged_cards": 12,
+          "turns_reconciled": 0
+        }
+      },
+      "fixed": {
+        "case": "018",
+        "mode": "fixed",
+        "offset": 897.0,
+        "calibrated": true,
+        "signals": 4937,
+        "signals_left": 1375,
+        "segments": 1129,
+        "unidentified": 78,
+        "unidentified_rate": 0.0691,
+        "turns": 60,
+        "member_turns": 58,
+        "carded_turns": 30,
+        "alerts": 17,
+        "members_with_cards": 17,
+        "one_card_per_member_rate": 1.0,
+        "card_counts": {
+          "洪孟楷": 1,
+          "李昆澤": 1,
+          "林國成": 1,
+          "陳素月": 1,
+          "林俊憲": 1,
+          "許智傑": 1,
+          "徐富癸": 1,
+          "葛如鈞": 1,
+          "劉書彬": 1,
+          "黃健豪": 1,
+          "張雅琳": 1,
+          "翁曉玲": 1,
+          "葉元之": 1,
+          "魯明哲": 1,
+          "廖先翔": 1,
+          "游顥": 1,
+          "王鴻薇": 1
+        },
+        "stats": {
+          "segments": 1129,
+          "alerts": 24,
+          "turns": 60,
+          "suppressed": 46,
+          "merged_cards": 4,
+          "turns_reconciled": 0
+        }
+      }
+    }
+  }
+}

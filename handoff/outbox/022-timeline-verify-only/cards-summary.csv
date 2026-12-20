@@ -1,0 +1,10 @@
+alert_id,member,start_sec,source,source_raw,points,primary,primary_blank,auxiliary,auxiliary_blank,cross_flag_count,fallback_reason
+1,萬美玲,2168.544,規則式,規則式,4,林宜敬(1),0,,0,0,Gemini 429→Ollama 500→規則式
+2,洪孟楷,2676.576,本機,LLM／Ollama（qwen3.5:9b-mlx）,5,林宜敬(1),0,蔡福隆(0),1,0,Gemini 429→本機 Ollama
+3,林俊憲,3784.384,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林宜敬(1),0,,0,0,Gemini 429→本機 Ollama
+4,許智傑,4709.056,規則式,規則式,1,林宜敬(1),0,,0,0,Gemini 429→Ollama 500→規則式
+5,邱若華,5315.296,規則式,規則式,2,林俊秀(1),0,,0,0,Gemini 429→Ollama 逾時→規則式
+6,賴士葆,6367.328,規則式,規則式,4,林宜敬(1),0,林俊秀(0),1,1,Gemini 429→Ollama 500→規則式
+7,黃健豪,7461.632,規則式,規則式,3,林宜敬(1),0,,0,1,Gemini 429→Ollama 500→規則式
+8,李昆澤,8329.664,規則式,規則式,5,林宜敬(1),0,林俊秀(0),1,0,Gemini 429→Ollama 500→規則式
+9,王安祥,8878.624,規則式,規則式,5,林宜敬(1),0,王誠明(0),1,0,Gemini 429→Ollama 500→規則式
