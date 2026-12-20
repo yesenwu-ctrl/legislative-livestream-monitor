@@ -1,0 +1,6 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_and_inspect,1797763905356,1797763988000,82644,2026-12-20T18:51:45.356+08:00,2026-12-20T18:53:08.000+08:00,讀 026 任務／025 全部既有輸出與 004/005 rubric 口徑
+draft_outbox_and_commit_4b2de73,1797763988000,1797764035000,47000,2026-12-20T18:53:08.000+08:00,2026-12-20T18:53:55.000+08:00,第 20 turn 前寫 outbox 草稿 report.md／actions.csv／STATUS 並 commit 4b2de73
+analyze_025_deductions,1797764035000,1797764295216,260216,2026-12-20T18:53:55.000+08:00,2026-12-20T18:58:15.216+08:00,解析 run_results／turns／suppressed／cards／replay.err／asr_segments／timing，分類與證據核對
+write_final_report_and_status,1797764295216,1797764295216,0,2026-12-20T18:58:15.216+08:00,2026-12-20T18:58:15.216+08:00,寫最終報告與 deductions-summary.csv／evidence.csv、STATUS 待評分並 commit
+total,1797763905356,1797764295216,389860,2026-12-20T18:51:45.356+08:00,2026-12-20T18:58:15.216+08:00,全程只讀不改 code／不跑回放／不調參
