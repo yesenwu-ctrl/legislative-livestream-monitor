@@ -23,6 +23,7 @@ from .extract import summarize as rule_summarize
 from .keywords import apply_corrections, load_keywords
 from .qa_pdf import _CSS, html_to_jpeg, html_to_pdf
 from .notify import format_timestamp
+from .resources import local_inference_lock
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/generate")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-mlx")
@@ -78,8 +79,9 @@ def ollama_summary(text: str, keywords: list[str] | None = None) -> str:
         OLLAMA_URL, data=payload,
         headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=180) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        with local_inference_lock("ollama_turn_summary"):
+            with urllib.request.urlopen(request, timeout=180) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
         return (data.get("response") or "").strip()
     except Exception:
         return ""

@@ -51,6 +51,7 @@ from .segment import SAMPLE_RATE, EnergySegmenter, Segment, segment_audio_silero
 from .storage import Store
 from .committee import (IdentityLock, classify_role, has_dual_threshold)
 from .timing import TimingRecorder
+from .resources import local_inference_lock
 
 # 2026-12-16 定案：ASR 本機優先 Breeze-ASR-25（聯發科台灣華語微調
 # Whisper large-v2；Maxkuo/Breeze-ASR-25-mlx-q8 為 MLX 8-bit 直轉，
@@ -127,8 +128,11 @@ def _structured(window: str, hits, enabled: bool = True, roster=None,
                                 primary_official, reason=why,
                                 rule_window=rule_window)
     try:
-        from .alert_format import structure
-        out = structure(window, list(hits or []), timeout=55, budget=55, roster=roster)
+        from .alert_format import (LOCAL_EXCERPT_TIMEOUT, STRUCTURED_BUDGET,
+                                   structure)
+        out = structure(window, list(hits or []),
+                        timeout=LOCAL_EXCERPT_TIMEOUT,
+                        budget=STRUCTURED_BUDGET, roster=roster)
         if out is None:
             return _rule_structured(window, hits, roster, questioner,
                                     primary_official,
@@ -408,15 +412,17 @@ class Transcriber:
 
     def transcribe(self, segment: Segment) -> str:
         self.last_suspect = False
-        text = self._transcribe_once(segment)
-        if text and is_hallucination(text):
-            # 失敗段重解碼一次；仍幻聽 → 折疊重複/刪黑名單句並標記 suspect
-            retry = self._transcribe_once(segment)
-            if retry and not is_hallucination(retry):
-                text = retry
-            else:
-                text = clean_hallucination(text)
-                self.last_suspect = True
+        # 與 OCR／本機摘錄共用本機推論鎖：不讓 ASR 與摘錄同時搶資源。
+        with local_inference_lock("asr"):
+            text = self._transcribe_once(segment)
+            if text and is_hallucination(text):
+                # 失敗段重解碼一次；仍幻聽 → 折疊重複/刪黑名單句並標記 suspect
+                retry = self._transcribe_once(segment)
+                if retry and not is_hallucination(retry):
+                    text = retry
+                else:
+                    text = clean_hallucination(text)
+                    self.last_suspect = True
         if self.hotwords and is_hotword_echo(text, self.hotwords):
             # 空字串（真靜音/無語音）不算 suspect；只有非空卻被當回聲才標
             self.last_suspect = bool(text)
@@ -1515,7 +1521,8 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                   time_offset: float = 0.0,
                   notifier: ConsoleNotifier | None = None,
                   roster=None, latency_log: str | None = None,
-                  official: str = "") -> dict[str, int]:
+                  official: str = "",
+                  structured: bool = True) -> dict[str, int]:
     """Feed pre-transcribed text through matching/storage/alerts.
 
     Format: one segment per line, optional explicit timestamp prefix
@@ -1585,7 +1592,7 @@ def run_text_file(path: str, *, keywords: KeywordSet, store: Store,
                                        deadline=fields["deadline"] or None,
                                        summary=fields.get("summary") or None)
             structured_out = _structured(
-                window, match.all_hits, True, roster=roster,
+                window, match.all_hits, structured, roster=roster,
                 questioner=fields.get("member") or "",
                 primary_official=official)
             if structured_out:

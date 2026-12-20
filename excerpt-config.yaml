@@ -1,0 +1,22 @@
+# 摘錄逾時與本機排隊設定（017a）
+#
+# 依據：
+# - 2026-12-19 實測（91APP 同長度逐字稿）：本機 qwen3.5:9b-mlx 單次完成
+#   83.9 秒（load 3.8s + prompt 3267 tokens + eval 538 tokens 約 66s）；
+#   舊 structured 總預算 55 秒必定逾時，因此本機單次 timeout 拉長為 180 秒
+#   （約實測 83.9 秒的 2.15 倍，保留模型載入與長逐字稿波動餘裕）。
+# - Gemini Flash 關閉思考（thinkingBudget=0）後實測 2.5–3 秒；偶發 503
+#   重試一次，單次上限 45 秒，避免雲端卡住本機退回路徑。
+# - 本機逾時重試一次（初次 + 1 次重試 = 2 次），僅逾時重試，避免無謂重跑。
+# - 總預算 420 秒：足以涵蓋 Gemini 45 秒 + 本機 180 秒 × 2 次（含餘裕）。
+# - 本機推論（ASR／OCR／本機摘錄／順稿）一律串行排隊，不與其他工作搶資源。
+# 注意：本檔只放非機密設定，勿放 API key 或 webhook。
+
+excerpt:
+  gemini_timeout_sec: 45
+  gemini_max_attempts: 2
+  gemini_retry_sleep_sec: 0.8
+  local_timeout_sec: 180
+  local_max_attempts: 2
+  local_serial_queue: true
+  structured_budget_sec: 420
