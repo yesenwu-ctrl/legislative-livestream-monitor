@@ -1,0 +1,12 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_and_inspect,1797745914350,1797745950000,35650,2026-12-20T13:51:54.350+08:00,2026-12-20T13:52:30.000+08:00,讀 025 任務／前任 018/024 報告，確認正式路徑、盲測不改 code、公報只作評分答案鍵
+draft_outbox_and_commit_93e8f87,1797745914350,1797745950000,35650,2026-12-20T13:51:54.350+08:00,2026-12-20T13:52:30.000+08:00,第 20 turn 前建立 outbox 草稿 report.md／actions.csv／STATUS 並 commit 93e8f87
+locate_source_metadata,1797745914350,1797745950913,36563,2026-12-20T13:51:54.350+08:00,2026-12-20T13:52:30.913+08:00,取得 IVOD 16513 metadata（交通委員會第2次全體委員會議，08:30:15–12:36:00，1M HLS）與 YouTube zEk8EFpDAUc（CNEWS 20250313 720p/16617s）
+download_youtube_video_720p,1797745950913,1797746214760,263847,2026-12-20T13:52:30.913+08:00,2026-12-20T13:56:54.760+08:00,IVOD 媒體主機 h264media01:443 連線逾時不可用；改抓 YouTube CNEWS 完整直播存檔 720p 影像供姓名條 OCR
+download_youtube_audio,1797745950913,1797746285261,334348,2026-12-20T13:52:30.913+08:00,2026-12-20T13:58:05.261+08:00,因 IVOD 媒體主機逾時，改抓 YouTube 音源（m4a 16617s）作 ASR 來源；由牆鐘 overlay 確認會議對應時段
+trim_to_meeting_window,1797746285261,1797746304870,19609,2026-12-20T13:58:05.261+08:00,2026-12-20T13:58:24.870+08:00,依牆鐘 overlay 裁切 YouTube 影音至 0–14150s（對齊 IVOD 12:36 會議結束，避開會後靜態段）
+prepare_source,1797748265336,1797748265349,13,2026-12-20T14:31:05.336+08:00,2026-12-20T14:31:05.349+08:00,初始化正式模組與 IVOD 名單嘗試（Demand/Play Full 1M/300K 皆無 setStatusParm，ivod_enabled=False）；official=黃彥男 部長；OCR cache=4717 格、strip_samples=4657、calibrated=True、aligner_offset=2.0、audio_wall_start=31274.0
+asr_pass_breeze,1797746292495,1797747930938,1638443,2026-12-20T13:58:12.495+08:00,2026-12-20T14:25:30.938+08:00,main Transcriber(Breeze-ASR-25-mlx-q8)＋SileroStreamSegmenter 逐段轉錄（1236 段）
+name_strip_ocr_precompute,1797746306216,1797746771872,465656,2026-12-20T13:58:26.216+08:00,2026-12-20T14:06:11.872+08:00,main ocr_strip_frame 同一 3 秒網格預算 4717 格
+run_production_replay,1797748267285,1797748539525,272240,2026-12-20T14:31:07.285+08:00,2026-12-20T14:35:39.525+08:00,正式 run_pipeline replay：姓名條 OCR 3 秒序列掛入、IVOD 名單嘗試、structured 摘錄（Gemini 優先，429／失敗降本機 Ollama qwen3.5:9b-mlx）、一人一卡／跨卡規則
+write_final_outbox,1797748542873,1797748542873,0,2026-12-20T14:35:42.873+08:00,2026-12-20T14:35:42.873+08:00,彙整卡片原文、timing.csv、metrics、report、actions.csv 並 commit（outbox）

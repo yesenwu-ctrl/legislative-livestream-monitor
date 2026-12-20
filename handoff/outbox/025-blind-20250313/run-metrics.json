@@ -1,0 +1,362 @@
+{
+  "task": "025-blind-20250313",
+  "date": "2025-03-13",
+  "main_commit": "79a6868c25ca6c434d600b3728bb507cee69a25e",
+  "origin_main": "79a6868c25ca6c434d600b3728bb507cee69a25e",
+  "main_unchanged": true,
+  "code_commit": "79a6868 (main; no code changes)",
+  "head_commit_at_outbox": "93e8f87c716d0573a20228595557a5d65f45f24d",
+  "task_branch": "handoff-task/025-blind-20250313",
+  "task_start_ms": 1797745914350,
+  "task_started_at": "2026-12-20T13:51:54.350+08:00",
+  "run_start_ms": 1797748267285,
+  "run_started_at": "2026-12-20T14:31:07.285+08:00",
+  "run_end_ms": 1797748539525,
+  "run_ended_at": "2026-12-20T14:35:39.525+08:00",
+  "run_duration_ms": 272240,
+  "settings": {
+    "source_audio": "YouTube zEk8EFpDAUc m4a fallback (IVOD media host timeout); trimmed 0-14150s",
+    "audio_wall_start": 31274.0,
+    "source_video": "https://www.youtube.com/watch?v=zEk8EFpDAUc (CNEWS 2025-03-13, 720p); trimmed 0-14150s",
+    "screen_interval_sec": 3.0,
+    "screen_offset": "auto from wall clock",
+    "ivod_page_attempted": "IVOD Demand/Meetvod + Play/Full/1M/16513 + Play/Full/300K/16513",
+    "ivod_enabled": false,
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "structured": true,
+    "punctuate": false,
+    "official": "黃彥男 部長",
+    "chair": "",
+    "llm": "Gemini gemini-flash-latest first; 429/fail fallback Ollama qwen3.5:9b-mlx; no Qwen4/llama-server"
+  },
+  "metrics": {
+    "case": "2025-03-13 交通委員會第2次全體委員會議（數位發展部業務概況報告）",
+    "segments": 1236,
+    "unidentified": 45,
+    "unidentified_rate": 0.0364,
+    "turns": 31,
+    "member_turns": 31,
+    "carded_turns": 20,
+    "alerts": 17,
+    "members_with_cards": 15,
+    "one_card_per_member_rate": 0.8667,
+    "card_counts": {
+      "洪孟楷": 1,
+      "林國成": 2,
+      "李昆澤": 1,
+      "林俊憲": 1,
+      "蔡其昌": 1,
+      "魯明哲": 1,
+      "陳素月": 1,
+      "徐富癸": 1,
+      "何欣純": 2,
+      "廖先翔": 1,
+      "黃健豪": 1,
+      "許智傑": 1,
+      "林楚茵": 1,
+      "游顥": 1,
+      "葛如鈞": 1
+    },
+    "points_dist": {
+      "4": 6,
+      "5": 11
+    },
+    "elapsed": 272.24,
+    "structured": true,
+    "strip_samples": 4657,
+    "strip_left_hits": 1379,
+    "strip_right_hits": 1071,
+    "strip_wall_hits": 2271,
+    "strip_calibrated": true,
+    "strip_degraded": false,
+    "ivod_enabled": false,
+    "source": "YouTube zEk8EFpDAUc 720p/audio fallback (IVOD media host timeout) + IVOD 16513 metadata",
+    "model": "Maxkuo/Breeze-ASR-25-mlx-q8",
+    "official": "黃彥男 部長",
+    "chair": "",
+    "asr_segments": 1236,
+    "ocr_cache_frames": 4717,
+    "aligner_offset": 2.0,
+    "time_offset": -2.0,
+    "audio_wall_start": 31274.0
+  },
+  "timing": {
+    "rows": 3777,
+    "complete": 3777,
+    "rate": 1.0,
+    "actions": {
+      "identity": 1236,
+      "persist_segment": 1236,
+      "segment_process": 1236,
+      "turn_end": 17,
+      "structured": 17,
+      "persist_card": 17,
+      "notify": 17,
+      "merge_cards": 1
+    },
+    "first_start_ms": 1797748267286,
+    "last_end_ms": 1797748539509,
+    "fields": [
+      "action",
+      "start_ms",
+      "end_ms",
+      "duration_ms",
+      "source",
+      "start_sec",
+      "member",
+      "detail",
+      "started_at",
+      "ended_at"
+    ]
+  },
+  "one_card": {
+    "distinct_labels": 15,
+    "max_cards_per_label": 2,
+    "labels_with_gt1": 2,
+    "counts": {
+      "洪孟楷": 1,
+      "林國成": 2,
+      "李昆澤": 1,
+      "林俊憲": 1,
+      "蔡其昌": 1,
+      "魯明哲": 1,
+      "陳素月": 1,
+      "徐富癸": 1,
+      "何欣純": 2,
+      "廖先翔": 1,
+      "黃健豪": 1,
+      "許智傑": 1,
+      "林楚茵": 1,
+      "游顥": 1,
+      "葛如鈞": 1
+    },
+    "one_card_per_member_rate": 0.8667
+  },
+  "source_counts": {
+    "LLM／Ollama（qwen3.5:9b-mlx）": 17
+  },
+  "points_dist": {
+    "4": 6,
+    "5": 11
+  },
+  "per_card_sources": [
+    {
+      "index": 1,
+      "member": "洪孟楷",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(5)"
+    },
+    {
+      "index": 2,
+      "member": "林國成",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(1)"
+    },
+    {
+      "index": 3,
+      "member": "林國成",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(2)"
+    },
+    {
+      "index": 4,
+      "member": "李昆澤",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(3)"
+    },
+    {
+      "index": 5,
+      "member": "林俊憲",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(1)"
+    },
+    {
+      "index": 6,
+      "member": "蔡其昌",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(5); 輔助:林俊秀(2)"
+    },
+    {
+      "index": 7,
+      "member": "魯明哲",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(2)"
+    },
+    {
+      "index": 8,
+      "member": "陳素月",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(3)"
+    },
+    {
+      "index": 9,
+      "member": "徐富癸",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(6)"
+    },
+    {
+      "index": 10,
+      "member": "何欣純",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(3)"
+    },
+    {
+      "index": 11,
+      "member": "何欣純",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(5)"
+    },
+    {
+      "index": 12,
+      "member": "廖先翔",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(2)"
+    },
+    {
+      "index": 13,
+      "member": "黃健豪",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(5)"
+    },
+    {
+      "index": 14,
+      "member": "許智傑",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(3)"
+    },
+    {
+      "index": 15,
+      "member": "林楚茵",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(1)"
+    },
+    {
+      "index": 16,
+      "member": "游顥",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(4)"
+    },
+    {
+      "index": 17,
+      "member": "葛如鈞",
+      "source": "LLM／Ollama（qwen3.5:9b-mlx）",
+      "fallback_reason": "Gemini 429→Ollama",
+      "resp": "主要:黃彥男(3)"
+    }
+  ],
+  "llm_log_stats": {
+    "gemini_429": 17,
+    "gemini_fail_lines": 17,
+    "ollama_timeout_lines": 0,
+    "ollama_timeout_retry": 0,
+    "ollama_timeout_final": 0,
+    "ollama_fail_lines": 0,
+    "source_lines": {
+      "ollama": 34
+    },
+    "timeout_count": 0
+  },
+  "llm_lines_tail": [
+    "[LLM] 提醒 #4 [01:13:58] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #5 [01:24:20] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #6 [01:35:19] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #7 [01:51:01] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #8 [02:02:30] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #9 [02:23:00] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #10 [02:35:54] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #11 [02:49:43] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #12 [02:59:36] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #13 [03:09:45] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #14 [03:19:37] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #15 [03:29:13] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #16 [03:36:40] 摘錄來源：ollama",
+    "[LLM] Gemini 失敗（不重試）：HTTP 429 RESOURCE_EXHAUSTED Your project has exceeded its monthly spending cap. Please go to AI Studio at https://aistudio.google.com/spend to manage your project spend cap. Learn more at https://aistudio.google.com/docs/billing#project-spend-caps. → 退回 Ollama",
+    "[LLM] 摘錄來源：ollama",
+    "[LLM] 提醒 #17 [03:45:23] 摘錄來源：ollama"
+  ],
+  "primary_response_blank_cards": [],
+  "screen": {
+    "samples": 4657,
+    "left_hits": 1379,
+    "right_hits": 1071,
+    "wall_hits": 2271,
+    "calibrated": true,
+    "degraded": false,
+    "left_names": {
+      "洪孟楷": 61,
+      "林國成": 206,
+      "李昆澤": 80,
+      "林俊憲": 39,
+      "蔡其昌": 131,
+      "魯明哲": 222,
+      "陳素月": 157,
+      "徐富癸": 89,
+      "何欣純": 115,
+      "邱若華": 9,
+      "廖先翔": 1,
+      "黃健豪": 155,
+      "許智傑": 97,
+      "葛如鈞": 17
+    },
+    "right_names": {
+      "黃彥男": 1060,
+      "蔡福隆": 3,
+      "林俊秀": 7,
+      "陳為祥": 1
+    }
+  },
+  "cross_card_flags": {},
+  "pending_score": {
+    "fake_cards": "待評分方以公報答案鍵核對（未載入公報）",
+    "missing_cards": "待評分方以公報答案鍵核對（未載入公報）"
+  },
+  "anomalies": [
+    "IVOD 發言名單降級：正式 make_ivod_client_from_page 嘗試 Demand/Meetvod、Play/Full/1M/16513、Play/Full/300K/16513，VOD 頁皆解析不到 setStatusParm，ivod_enabled=false，明示降級姓名條／唱名。",
+    "IVOD 媒體主機降級：h264media01.ly.gov.tw:443 與 h264media02 連線逾時，IVOD 1M HLS 音源無法下載；改以同場 YouTube CNEWS 完整直播存檔 zEk8EFpDAUc 之 720p 影像與音源回放（牆鐘 overlay 確認會議時段，裁切至 14150s；未使用公報作輸入）。",
+    "摘錄來源分布：{\"LLM／Ollama（qwen3.5:9b-mlx）\": 17}；退回原因：{\"Gemini 429→Ollama\": 17}；LLM stderr 統計：{\"gemini_429\": 17, \"gemini_fail_lines\": 17, \"ollama_timeout_lines\": 0, \"ollama_timeout_retry\": 0, \"ollama_timeout_final\": 0, \"ollama_fail_lines\": 0, \"source_lines\": {\"ollama\": 34}, \"timeout_count\": 0}；未使用 Qwen4／llama-server。",
+    "姓名條 OCR 自動牆鐘對齊：calibrated=True、結束時 degraded=False；取樣 4657 格、左命中 1379、右命中 1071、牆鐘命中 2271；audio_wall_start=31274.0、aligner_offset=2.0s、time_offset=-2.0s。",
+    "本場官員採任務說明與 IVOD 事由（部長黃彥男、政務次長林宜敬、常務次長葉寧），以場次 roster（data/runs/0313/session-legislators.yaml）傳入；未修改 repo legislators.yaml。",
+    "假卡／漏卡：本報告不載入公報作輸入或自評；照實提供全部卡片原文、turns/suppressed/unidentified CSV 供評分方以公報答案鍵核對（狀態待評分）。",
+    "主要回應空白卡：0。"
+  ]
+}
