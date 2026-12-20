@@ -1,0 +1,16 @@
+id,member,role,start_sec,end_sec,card_id,reason
+1,萬美玲,member,2168.544,2648.8320000000003,1,card
+2,洪孟楷,member,2676.576,3357.024,2,card
+3,陳清龍,member,3385.12,3768.576,,no_alert_match
+4,林俊憲,member,3784.384,4218.048,3,card
+5,林俊憲,member,4277.44,4293.824,3,card
+6,許智傑,member,4709.056,5278.5599999999995,4,card
+7,林俊憲,member,5302.72,5309.664000000001,,invite_only
+8,邱若華,member,5315.296,5732.768,5,card
+9,魯明哲,member,5766.848,6336.831999999999,,no_alert_match
+10,賴士葆,member,6367.328,6817.2480000000005,6,card
+11,黃健豪,member,7461.632,7893.664,7,card
+12,待核對（未辨識）,unknown,7941.152,8193.344000000001,,pending_review_unknown_retained
+13,待核對（未辨識）,unknown,8217.344,8314.527999999998,,pending_review_unknown_retained
+14,李昆澤,member,8329.664,8839.328,8,card
+15,王安祥,member,8878.624,9141.088,9,card

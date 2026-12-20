@@ -1,0 +1,6 @@
+action,start_ms,end_ms,duration_ms,started_at,ended_at,detail
+task_start_and_inspect,1797741911667,1797741973231,61564,2026-12-20T12:45:11.667+08:00,2026-12-20T12:46:13.231+08:00,讀任務與既有 017b／022 報告、main 79a6868 基準與 1118 素材；確認只驗證不改 code、不合併 main
+draft_outbox_and_commit_52d5266,1797741973231,1797741981000,7769,2026-12-20T12:46:13.231+08:00,2026-12-20T12:46:21.000+08:00,第 20 turn 前建立 outbox 草稿 report.md／actions.csv／STATUS 並 commit 52d5266
+run_1118_single_formal_replay,1797741993344,1797742132405,139061,2026-12-20T12:46:33.344+08:00,2026-12-20T12:48:52.405+08:00,2026-11-18 開發場正式路徑單次回放（structured=1）：651 段、9 卡、一人一卡 9/9、假卡 0、未辨識 32/651=4.92%、turns 15/member 13/carded 10、timing 1990/1990；腳本內起訖 1797741993552–1797742132302 ms；摘錄來源本機 Ollama 9/9（Gemini 9/9 429）；逾時事件 0、逾時最終失敗 0、主要回應空白 0
+full_unit_tests_340,1797742146317,1797742168717,22400,2026-12-20T12:49:06.317+08:00,2026-12-20T12:49:28.717+08:00,"專案 venv python：Ran 340 tests in 21.949s, OK（0 fail／0 error）"
+build_outbox_artifacts_and_report,1797742273081,1797742273095,14,2026-12-20T12:51:13.081+08:00,2026-12-20T12:51:13.095+08:00,解析回放輸出/stderr、產生逐卡來源與 timing／turns／suppressed／unidentified／cross-card artifacts、run-metrics.json、report.md、STATUS 待評分

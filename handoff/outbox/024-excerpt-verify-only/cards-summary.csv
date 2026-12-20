@@ -1,0 +1,10 @@
+alert_id,member,start_sec,source,source_raw,points,primary,primary_blank,auxiliary,auxiliary_blank,cross_flag_count,fallback_reason
+1,萬美玲,2168.544,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林宜敬(4),0,,0,0,Gemini 429→本機 Ollama
+2,洪孟楷,2676.576,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林宜敬(2),0,蔡福隆(1),0,0,Gemini 429→本機 Ollama
+3,林俊憲,3784.384,本機,LLM／Ollama（qwen3.5:9b-mlx）,5,林宜敬(3),0,,0,0,Gemini 429→本機 Ollama
+4,許智傑,4709.056,本機,LLM／Ollama（qwen3.5:9b-mlx）,3,林宜敬(4),0,,0,0,Gemini 429→本機 Ollama
+5,邱若華,5315.296,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林俊秀(4),0,,0,0,Gemini 429→本機 Ollama
+6,賴士葆,6367.328,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林宜敬(4),0,林俊秀(0),1,1,Gemini 429→本機 Ollama
+7,黃健豪,7461.632,本機,LLM／Ollama（qwen3.5:9b-mlx）,4,林宜敬(2),0,,0,1,Gemini 429→本機 Ollama
+8,李昆澤,8329.664,本機,LLM／Ollama（qwen3.5:9b-mlx）,5,林宜敬(3),0,林俊秀(0),1,0,Gemini 429→本機 Ollama
+9,王安祥,8878.624,本機,LLM／Ollama（qwen3.5:9b-mlx）,3,林宜敬(2),0,王誠明(0),1,0,Gemini 429→本機 Ollama
