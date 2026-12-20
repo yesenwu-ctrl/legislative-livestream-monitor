@@ -1,0 +1,24 @@
+{
+  "returncode": 0,
+  "turns": 32,
+  "cost": 0.044547,
+  "events": 7900,
+  "reason": "boundary violation：origin/main 被改動 c05e890cb9→79a6868c25",
+  "duration_sec": 796.427,
+  "limits": {
+    "max_turns": 80,
+    "max_cost": 2.0,
+    "timeout": 3600
+  },
+  "json_log": "/Users/wusen/agent-bridge/logs/023-merge-excerpt-reverify-20261220T122148390/pi-events-attempt1.jsonl",
+  "stderr_log": "/Users/wusen/agent-bridge/logs/023-merge-excerpt-reverify-20261220T122148390/pi-stderr-attempt1.log",
+  "cleaned_processes": [
+    "39580:/Applications/Ollama.app/Contents/Resources/ollama runner --model qwen3.5:9b-mlx --port 60727 --ctx-size 65536"
+  ],
+  "attempt": 1,
+  "task": "023-merge-excerpt-reverify",
+  "status": "失敗",
+  "start": "2026-12-20T12:21:48.390+08:00",
+  "end": "2026-12-20T12:35:06.948+08:00",
+  "archived_prompt": "handoff/archive/023-merge-excerpt-reverify.md"
+}
