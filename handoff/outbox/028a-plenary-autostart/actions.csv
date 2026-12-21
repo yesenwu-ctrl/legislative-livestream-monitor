@@ -1,0 +1,16 @@
+action,start_ms,end_ms,started_at,ended_at,detail
+task_start,1797835766045,1797835766045,2026-12-21T14:49:26.045+08:00,2026-12-21T14:49:26.045+08:00,bridge 啟動 028a；control STATUS 開始時間/launchd.out
+inventory_028_half_products,1797835766045,1797835839059,2026-12-21T14:49:26.045+08:00,2026-12-21T14:50:39.059+08:00,盤點 028 worktree/未推分支/正式入口/已載入 launchd/028 outbox；首個唯讀命令回傳秒級 14:49:32（毫秒未捕獲）
+draft_outbox_and_add_test_label,1797835839059,1797835844854,2026-12-21T14:50:39.059+08:00,2026-12-21T14:50:44.854+08:00,寫 outbox 草稿完成 14:50:44.837；plenary_runner.py precheck 標籤加「測試」完成 14:50:44.854
+write_fake_trigger_test_script,1797835887298,1797835887356,2026-12-21T14:51:27.298+08:00,2026-12-21T14:51:27.356+08:00,/tmp/run_fake_trigger_028a.py
+prepare_test_launchagent,1797835890104,1797835890115,2026-12-21T14:51:30.104+08:00,2026-12-21T14:51:30.115+08:00,scheduled=2026-12-21T14:52:00.000+08:00 plist=/Users/wusen/Library/LaunchAgents/com.wusen.plenary-028a-test.plist
+bootstrap_test_launchagent,1797835890115,1797835890125,2026-12-21T14:51:30.115+08:00,2026-12-21T14:51:30.125+08:00,launchctl bootstrap ok
+wait_for_launchd_trigger,1797835890125,1797835934038,2026-12-21T14:51:30.125+08:00,2026-12-21T14:52:14.038+08:00,done=True pids_seen=2
+capture_test_launchd_state,1797835934038,1797835934049,2026-12-21T14:52:14.038+08:00,2026-12-21T14:52:14.049+08:00,state = not running | runs = 1 | last exit code = 0 | state = active | state = active
+capture_official_launchd_state,1797835934049,1797835934127,2026-12-21T14:52:14.049+08:00,2026-12-21T14:52:14.127+08:00,official launchd state captured
+cleanup_test_launchagent,1797835934127,1797835934798,2026-12-21T14:52:14.127+08:00,2026-12-21T14:52:14.798+08:00,bootout_rc=0 leftovers=0
+write_failure_check_script,1797835961273,1797835961277,2026-12-21T14:52:41.273+08:00,2026-12-21T14:52:41.277+08:00,/tmp/run_failure_check_028a.py
+watchdog_failure_path_check,1797835965312,1797835965587,2026-12-21T14:52:45.312+08:00,2026-12-21T14:52:45.587+08:00,rc=1 status=異常
+syntax_checks_bash_and_pycompile,1797835965588,1797835965800,2026-12-21T14:52:45.588+08:00,2026-12-21T14:52:45.800+08:00,bash -n 入口/watchdog OK；py_compile plenary_runner.py OK
+write_final_report,1797836044486,1797836074164,2026-12-21T14:54:04.486+08:00,2026-12-21T14:54:34.164+08:00,寫入 report.md
+finalize_draft_note,1797836044486,1797836074164,2026-12-21T14:54:04.486+08:00,2026-12-21T14:54:34.164+08:00,報告草稿.md 標記完成，指向 report.md

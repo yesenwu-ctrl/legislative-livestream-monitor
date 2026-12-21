@@ -1,0 +1,100 @@
+gui/501/com.wusen.plenary-028a-test = {
+	active count = 0
+	path = /Users/wusen/Library/LaunchAgents/com.wusen.plenary-028a-test.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /bin/bash
+	arguments = {
+		/bin/bash
+		/Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/scripts/plenary_auto_20261222.sh
+	}
+
+	working directory = /Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222
+
+	stdout path = /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/launchd-test.out.log
+	stderr path = /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/launchd-test.err.log
+	inherited environment = {
+		OLLAMA_KEEP_ALIVE => 60m
+		OLLAMA_KV_CACHE_TYPE => q8_0
+		OLLAMA_FLASH_ATTENTION => 1
+		OLLAMA_CONTEXT_LENGTH => 65536
+		SSH_AUTH_SOCK => /var/run/com.apple.launchd.FouzcjTvai/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		LANG => zh_TW.UTF-8
+		PLENARY_LOG_DIR => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/logs
+		PATH => /Users/wusen/.nvm/versions/node/v24.15.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+		PLENARY_PRECHECK_TRIGGER => 1
+		PLENARY_PRECHECK_OUTBOX => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/copied-outbox
+		PLENARY_OUT_DIR => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out
+		HOME => /Users/wusen
+		PLENARY_PRECHECK_STATUS_FILE => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/precheck-STATUS.md
+		XPC_SERVICE_NAME => com.wusen.plenary-028a-test
+	}
+
+	domain = gui/501 [100022]
+	asid = 100022
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 1
+	last exit code = 0
+
+	event triggers = {
+		com.wusen.plenary-028a-test.268435474 => {
+			keepalive = 0
+			service = com.wusen.plenary-028a-test
+			stream = com.apple.launchd.calendarinterval
+			monitor = com.apple.UserEventAgent-Aqua
+			descriptor = {
+				"Minute" => 52
+				"Hour" => 14
+				"Day" => 21
+				"Month" => 12
+			}
+		}
+	}
+
+	event channels = {
+		"com.apple.launchd.calendarinterval" = {
+			port = 0x1232f3
+			active = 0
+			managed = 1
+			reset = 0
+			hide = 0
+			watching = 1
+		}
+	}
+
+	resource coalition = {
+		ID = 148934
+		type = resource
+		state = active
+		active count = 1
+		name = com.wusen.plenary-028a-test
+	}
+
+	jetsam coalition = {
+		ID = 148935
+		type = jetsam
+		state = active
+		active count = 1
+		name = com.wusen.plenary-028a-test
+	}
+
+	spawn type = daemon (3)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+
+	properties = inferred program
+}

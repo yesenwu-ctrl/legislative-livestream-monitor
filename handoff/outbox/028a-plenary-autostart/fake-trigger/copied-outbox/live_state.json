@@ -1,0 +1,12 @@
+{
+  "saved_wall": 1797835933.810109,
+  "current_stage": "policy_qa",
+  "basis": "預檢假觸發（不發階段提示）",
+  "since_wall": 1797835930.79498,
+  "sent_notice_keys": [],
+  "asr_segments": 0,
+  "cards_sent": 0,
+  "hints_sent": 0,
+  "round_seq": 0,
+  "restart": false
+}

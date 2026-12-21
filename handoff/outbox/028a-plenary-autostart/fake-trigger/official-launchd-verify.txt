@@ -1,0 +1,20 @@
+=== com.wusen.plenary-028-start rc=0 ===
+	state = not running
+	arguments = {
+		/Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/scripts/plenary_auto_20261222.sh
+	runs = 0
+	last exit code = (never exited)
+				"Minute" => 15
+				"Hour" => 8
+				"Day" => 22
+				"Month" => 12
+=== com.wusen.plenary-028-watchdog rc=0 ===
+	state = not running
+	arguments = {
+		/Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/scripts/plenary_watchdog_20261222.sh
+	runs = 0
+	last exit code = (never exited)
+				"Minute" => 40
+				"Hour" => 8
+				"Day" => 22
+				"Month" => 12

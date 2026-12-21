@@ -1,0 +1,7 @@
+action,start_ms,end_ms,started_at,ended_at,detail
+prepare_test_launchagent,1797835890104,1797835890115,2026-12-21T14:51:30.104+08:00,2026-12-21T14:51:30.115+08:00,scheduled=2026-12-21T14:52:00.000+08:00 plist=/Users/wusen/Library/LaunchAgents/com.wusen.plenary-028a-test.plist
+bootstrap_test_launchagent,1797835890115,1797835890125,2026-12-21T14:51:30.115+08:00,2026-12-21T14:51:30.125+08:00,launchctl bootstrap ok
+wait_for_launchd_trigger,1797835890125,1797835934038,2026-12-21T14:51:30.125+08:00,2026-12-21T14:52:14.038+08:00,done=True pids_seen=2
+capture_test_launchd_state,1797835934038,1797835934049,2026-12-21T14:52:14.038+08:00,2026-12-21T14:52:14.049+08:00,state = not running | runs = 1 | last exit code = 0 | state = active | state = active
+capture_official_launchd_state,1797835934049,1797835934127,2026-12-21T14:52:14.049+08:00,2026-12-21T14:52:14.127+08:00,official launchd state captured
+cleanup_test_launchagent,1797835934127,1797835934798,2026-12-21T14:52:14.127+08:00,2026-12-21T14:52:14.798+08:00,bootout_rc=0 leftovers=0

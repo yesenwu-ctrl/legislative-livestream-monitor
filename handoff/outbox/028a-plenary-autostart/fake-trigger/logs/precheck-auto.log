@@ -1,0 +1,3 @@
+[2026-12-21T14:52:10.682+08:00] monitor launched pid=57237 cmd=/Users/wusen/Desktop/立法院直播專案/.venv/bin/python -m monitor.plenary_runner fake-monitor --out-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out…
+[2026-12-21T14:52:12.104+08:00] startup heartbeat ok wall=2026-12-21T14:52:10.794+08:00 delay_ms=576 gchat_ok=True err=—
+[2026-12-21T14:52:13.926+08:00] precheck trigger result ok=True

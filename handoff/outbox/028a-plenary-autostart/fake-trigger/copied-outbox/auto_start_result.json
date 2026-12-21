@@ -1,0 +1,36 @@
+{
+  "mode": "precheck_trigger",
+  "started_at": "2026-12-21T14:52:10.677+08:00",
+  "monitor_pid": 57237,
+  "heartbeat": {
+    "ok": true,
+    "heartbeat_wall": "2026-12-21T14:52:10.794+08:00",
+    "heartbeat_line": "2026-12-21T14:52:10.794 stage=unknown member=— asr_segments=0 cards_sent=0 hints_sent=0 restart=0",
+    "delay_ms": 576,
+    "age_ms": 464
+  },
+  "startup_message": "【監聽已啟動】院會監聽已啟動（偵測依據：腳本啟動＋心跳時間 2026-12-21T14:52:10.794+08:00）｜牆鐘 14:52:11.258｜模式 院會總質詢｜心跳延遲 576ms（測試：預檢假觸發；正式啟動 12/22 08:15）",
+  "startup_gchat_ok": true,
+  "prep_pack_status": "ok",
+  "actions": [
+    {
+      "action": "prep_pack",
+      "start_ms": 1797835925298,
+      "end_ms": 1797835930677,
+      "status": "ok"
+    },
+    {
+      "action": "start_and_heartbeat",
+      "start_ms": 1797835930677,
+      "end_ms": 1797835931258,
+      "status": "ok"
+    },
+    {
+      "action": "fake_child_wait",
+      "start_ms": 1797835931258,
+      "end_ms": 1797835933883,
+      "status": "rc=0"
+    }
+  ],
+  "finished_at": "2026-12-21T14:52:13.883+08:00"
+}

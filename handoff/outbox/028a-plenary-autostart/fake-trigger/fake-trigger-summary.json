@@ -1,0 +1,70 @@
+{
+  "target_trigger_at": "2026-12-21T14:52:00.000+08:00",
+  "target_trigger_ms": 1797835920000,
+  "generated_at": "2026-12-21T14:52:14.798+08:00",
+  "done": true,
+  "auto_start_result": {
+    "mode": "precheck_trigger",
+    "started_at": "2026-12-21T14:52:10.677+08:00",
+    "monitor_pid": 57237,
+    "heartbeat": {
+      "ok": true,
+      "heartbeat_wall": "2026-12-21T14:52:10.794+08:00",
+      "heartbeat_line": "2026-12-21T14:52:10.794 stage=unknown member=— asr_segments=0 cards_sent=0 hints_sent=0 restart=0",
+      "delay_ms": 576,
+      "age_ms": 464
+    },
+    "startup_message": "【監聽已啟動】院會監聽已啟動（偵測依據：腳本啟動＋心跳時間 2026-12-21T14:52:10.794+08:00）｜牆鐘 14:52:11.258｜模式 院會總質詢｜心跳延遲 576ms（測試：預檢假觸發；正式啟動 12/22 08:15）",
+    "startup_gchat_ok": true,
+    "prep_pack_status": "ok",
+    "actions": [
+      {
+        "action": "prep_pack",
+        "start_ms": 1797835925298,
+        "end_ms": 1797835930677,
+        "status": "ok"
+      },
+      {
+        "action": "start_and_heartbeat",
+        "start_ms": 1797835930677,
+        "end_ms": 1797835931258,
+        "status": "ok"
+      },
+      {
+        "action": "fake_child_wait",
+        "start_ms": 1797835931258,
+        "end_ms": 1797835933883,
+        "status": "rc=0"
+      }
+    ],
+    "finished_at": "2026-12-21T14:52:13.883+08:00"
+  },
+  "heartbeat_lines": [
+    "2026-12-21T14:52:10.794 stage=unknown member=— asr_segments=0 cards_sent=0 hints_sent=0 restart=0",
+    "2026-12-21T14:52:13.799 stage=policy_qa member=— asr_segments=0 cards_sent=0 hints_sent=0 restart=0",
+    "2026-12-21T14:52:13.800 stage=policy_qa member=— asr_segments=0 cards_sent=0 hints_sent=0 restart=0"
+  ],
+  "heartbeat_mtime_ms": 1797835933800,
+  "gchat_log_line": "[2026-12-21T14:52:12.104+08:00] startup heartbeat ok wall=2026-12-21T14:52:10.794+08:00 delay_ms=576 gchat_ok=True err=—",
+  "result_log_line": "[2026-12-21T14:52:13.926+08:00] precheck trigger result ok=True",
+  "pids_seen": [
+    {
+      "first_seen_ms": 1797835925297,
+      "first_seen_at": "2026-12-21T14:52:05.297+08:00",
+      "pid": 57186,
+      "ppid": 1,
+      "command": "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m monitor.plenary_runner start --precheck-trigger --out-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out --log-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/logs --precheck-outbox /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/copied-outbox --precheck-status-file /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/precheck-STATUS.md",
+      "ps_info": "一 12月/21 14:52:05 2026   00:00 /opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m monitor.plenary_runner start --precheck-trigger --out-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out --log-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/logs --precheck-outbox /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/copied-outbox --precheck-status-file /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/precheck-STATUS.md"
+    },
+    {
+      "first_seen_ms": 1797835930714,
+      "first_seen_at": "2026-12-21T14:52:10.714+08:00",
+      "pid": 57237,
+      "ppid": 57186,
+      "command": "/opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m monitor.plenary_runner fake-monitor --out-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out --config /Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/plenary-mode.yaml --startup-note 測試：預檢假觸發；正式啟動 12/22 08:15 --sleep 3 --gchat",
+      "ps_info": "一 12月/21 14:52:10 2026   00:00 /opt/homebrew/Cellar/python@3.12/3.12.13_4/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m monitor.plenary_runner fake-monitor --out-dir /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out --config /Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/plenary-mode.yaml --startup-note 測試：預檢假觸發；正式啟動 12/22 08:15 --sleep 3 --gchat"
+    }
+  ],
+  "precheck_status_md": "# Muse ↔ Pi 交接 STATUS\n\n- 狀態: 預檢成功\n- 任務名: —\n- 開始時間: —\n- 結束時間: —\n- 心跳: 2026-12-21T14:52:13.926+08:00\n- 最後更新: 2026-12-21T14:52:13.926+08:00\n- 失敗原因: —\n- 任務分支: —\n- 報告: /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/copied-outbox\n- 花費/回合: —\n\n> 狀態值：待執行／執行中／待評分／完成／失敗；時間為本地時間含毫秒（UTC+8）。\n",
+  "launchd_state_concise": "gui/501/com.wusen.plenary-028a-test = {\n\tactive count = 0\n\tpath = /Users/wusen/Library/LaunchAgents/com.wusen.plenary-028a-test.plist\n\ttype = LaunchAgent\n\tstate = not running\n\n\tprogram = /bin/bash\n\targuments = {\n\t\t/bin/bash\n\t\t/Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222/scripts/plenary_auto_20261222.sh\n\t}\n\n\tworking directory = /Users/wusen/agent-bridge/worktrees/028-plenary-automation-20261222\n\n\tstdout path = /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/launchd-test.out.log\n\tstderr path = /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/launchd-test.err.log\n\tinherited environment = {\n\t\tOLLAMA_KEEP_ALIVE => 60m\n\t\tOLLAMA_KV_CACHE_TYPE => q8_0\n\t\tOLLAMA_FLASH_ATTENTION => 1\n\t\tOLLAMA_CONTEXT_LENGTH => 65536\n\t\tSSH_AUTH_SOCK => /var/run/com.apple.launchd.FouzcjTvai/Listeners\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\tenvironment = {\n\t\tOSLogRateLimit => 64\n\t\tLANG => zh_TW.UTF-8\n\t\tPLENARY_LOG_DIR => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/logs\n\t\tPATH => /Users/wusen/.nvm/versions/node/v24.15.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\n\t\tPLENARY_PRECHECK_TRIGGER => 1\n\t\tPLENARY_PRECHECK_OUTBOX => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/copied-outbox\n\t\tPLENARY_OUT_DIR => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/run-out\n\t\tHOME => /Users/wusen\n\t\tPLENARY_PRECHECK_STATUS_FILE => /Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/fake-trigger/precheck-STATUS.md\n\t\tXPC_SERVICE_NAME => com.wusen.plenary-028a-test\n\t}\n\n\tdomain = gui/501 [100022]\n\tasid = 100022\n\tminimum runtime = 10\n\texit timeout = 5\n\truns = 1\n\tlast exit code = 0\n\n\tevent triggers = {\n\t\tcom.wusen.plenary-028a-test.268435474 => {\n\t\t\tkeepalive = 0\n\t\t\tservice = com.wusen.plenary-028a-test\n\t\t\tstream = com.apple.launchd.calendarinterval\n\t\t\tmonitor = com.apple.UserEventAgent-Aqua\n\t\t\tdescriptor = {\n\t\t\t\t\"Minute\" => 52\n\t\t\t\t\"Hour\" => 14\n\t\t\t\t\"Day\" => 21\n\t\t\t\t\"Month\" => 12\n\t\t\t}\n\t\t}\n\t}\n\n\tevent channels = {\n\t\t\"com.apple.launchd.calendarinterval\" = {\n\t\t\tport = 0x1232f3\n\t\t\tactive = 0\n\t\t\tmanaged = 1\n\t\t\treset = 0\n\t\t\thide = 0\n\t\t\twatching = 1\n\t\t}\n\t}\n\n\tresource coalition = {\n\t\tID = 148934\n\t\ttype = resource\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = com.wusen.plenary-028a-test\n\t}\n\n\tjetsam coalition = {\n\t\tID = 148935\n\t\ttype = jetsam\n\t\tstate = active\n\t\tactive count = 1\n\t\tname = com.wusen.plenary-028a-test\n\t}\n\n\tspawn type = daemon (3)\n\tjetsam priority = 40\n\tjetsam memory limit (active) = (unlimited)\n\tjetsam memory limit (inactive) = (unlimited)\n\tjetsamproperties category = daemon\n\tjetsam thread limit = 32\n\tcpumon = default\n\n\tproperties = inferred program\n}\n"
+}

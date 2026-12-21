@@ -1,0 +1,11 @@
+{
+  "checked_at": "2026-12-21T14:52:45.557+08:00",
+  "out_dir": "/Users/wusen/agent-bridge/worktrees/028a-plenary-autostart/handoff/outbox/028a-plenary-autostart/failure-check/empty-out",
+  "heartbeat_line": "",
+  "heartbeat_age_sec": null,
+  "healthy": false,
+  "status_updated": "異常",
+  "gchat_ok": true,
+  "gchat_error": "",
+  "notify_text": "【異常】12/22 院會監聽未啟動成功：08:40 未啟動成功：無 heartbeat.log（門檻 120s）｜牆鐘 14:52:45.558｜已標 STATUS 異常"
+}
