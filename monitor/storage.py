@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS line_quota_flags (
     notified_at TEXT NOT NULL,
     PRIMARY KEY (month, threshold)
 );
+CREATE TABLE IF NOT EXISTS gchat_pushes (
+    id INTEGER PRIMARY KEY,
+    alert_id INTEGER REFERENCES alerts(id),
+    status TEXT NOT NULL,
+    error TEXT,
+    sent_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY,
     session_id INTEGER NOT NULL REFERENCES sessions(id),
@@ -167,6 +174,17 @@ class Store:
             "SELECT COUNT(*) FROM alerts WHERE session_id = ?", (session_id,)
         ).fetchone()[0]
         return {"segments": seg, "alerts": alerts}
+
+    def add_gchat_push(self, *, alert_id: int | None, status: str,
+                       error: str | None = None) -> int:
+        from datetime import datetime, timezone
+        cur = self.conn.execute(
+            "INSERT INTO gchat_pushes (alert_id, status, error, sent_at)"
+            " VALUES (?, ?, ?, ?)",
+            (alert_id, status, error,
+             datetime.now(timezone.utc).isoformat()))
+        self.conn.commit()
+        return int(cur.lastrowid)
 
     # --- LINE 推播（v5）--------------------------------------------
     def add_line_push(self, *, alert_id: int | None, level: str, target: str,

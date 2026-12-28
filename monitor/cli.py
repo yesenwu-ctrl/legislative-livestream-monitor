@@ -138,10 +138,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-structured", dest="structured", action="store_false",
                    help="關閉【質詢重點】【受質詢人回應】的 LLM 結構化摘錄"
                         "（預設開啟；Ollama 失敗自動退回規則摘錄）")
-    p.add_argument("--meeting-type", choices=["committee", "plenary"],
+    p.add_argument("--meeting-type",
+                   choices=["committee", "plenary", "budget"],
                    default="committee",
                    help="會議模式：committee（預設，既有委員會/法案審查不動）"
-                        "／plenary（院會總質詢：左右相反、階段守門、兩層卡）")
+                        "／plenary（院會總質詢：左右相反、階段守門、兩層卡）"
+                        "／budget（預算審查：逐案科目卡、凍結刪減保留主決議）")
+    p.add_argument("--budget-config", default=str(ROOT / "budget-mode.yaml"),
+                   help="預算審查模式設定檔（budget-mode.yaml）")
+    p.add_argument("--budget-out-dir", default=None,
+                   help="預算審查模式輸出資料夾")
     p.add_argument("--plenary-config", default=str(ROOT / "plenary-mode.yaml"),
                    help="院會模式設定檔（plenary-mode.yaml）")
     p.add_argument("--plenary-out-dir", default=None,
@@ -202,7 +208,8 @@ def build_notifier(args, store):
     if getattr(args, "gchat", False) or getattr(args, "gchat_dry_run", False):
         url = "" if args.gchat_dry_run else load_webhook_url()
         client = GChatClient(url, dry_run=bool(args.gchat_dry_run))
-        gchat_notifier = GChatNotifier(client, meeting=args.line_meeting)
+        gchat_notifier = GChatNotifier(client, meeting=args.line_meeting,
+                                       store=store)
     if not (args.line or args.line_dry_run):
         if gchat_notifier is not None:
             return FanoutNotifier(console, gchat_notifier), None, gchat_notifier
@@ -267,6 +274,41 @@ def main(argv: list[str] | None = None) -> int:
         built if isinstance(built, tuple) else (built, None, None))
 
     plenary_session = None
+    if getattr(args, "meeting_type", "committee") == "budget":
+        from .budget_review import BudgetConfig, BudgetReviewSession
+        from datetime import datetime as _dt
+        bcfg = BudgetConfig.load(args.budget_config)
+        out_dir = (Path(args.budget_out_dir) if args.budget_out_dir
+                   else Path("outputs") /
+                   f"budget-{_dt.now().strftime('%Y%m%d-%H%M%S')}")
+        gsend = None
+        if gchat_notifier is not None:
+            gsend = gchat_notifier.client.send
+            print(f"Google Chat：{'乾跑' if args.gchat_dry_run else '啟用'}"
+                  f"（webhook={'有' if gchat_notifier.client.webhook_url else '無'}）")
+        lsend = None
+        ltarget = ""
+        if line_notifier is not None and line_notifier.config.enabled:
+            lcfg = line_notifier.config
+            ltarget = lcfg.target_for("red") or lcfg.group_id or lcfg.user_id
+            lclient = line_notifier.client
+            def lsend(text, _c=lclient, _t=ltarget):
+                return _c.push(_t, [{"type": "text", "text": text[:4900]}])
+            print(f"LINE：啟用（target={'group' if ltarget == lcfg.group_id else 'user'}）")
+        else:
+            print("[預算審查] LINE 未啟用（只推 Google Chat／本機）")
+        plenary_session = BudgetReviewSession(
+            bcfg, store=store, session_id=session_id,
+            gchat_send=gsend, line_send=lsend, line_target=ltarget,
+            out_dir=out_dir,
+            source_url=(args.source_url or args.url or args.file
+                        or args.text_file or ""),
+            video_url=(args.source_url or args.url or args.screen_video or ""),
+            meeting=args.line_meeting or "交通委員會 115/12/28 預算審查",
+            heartbeat_seconds=args.plenary_heartbeat)
+        plenary_session.heartbeat(force=True)
+        print(f"[預算審查] 模式={bcfg.mode_label} 輸出={out_dir} "
+              f"主機關={bcfg.primary_agency} 逐案卡片（凍結/刪減/保留/主決議/照列）")
     if getattr(args, "meeting_type", "committee") == "plenary":
         from .plenary import (PlenaryConfig, PlenarySession, STAGE_LABELS,
                               format_hms)
@@ -352,7 +394,8 @@ def main(argv: list[str] | None = None) -> int:
                         screen_offset = 0.0
                 audio_wall_start = (parse_wall_clock(args.audio_wall_start)
                                     if args.audio_wall_start else None)
-                if plenary_session is not None:
+                if (plenary_session is not None
+                        and getattr(args, "meeting_type", "") == "plenary"):
                     pcfg = plenary_session.cfg
                     layout_cfg = (pcfg.crops.get("plenary") or {})
                     stage_box = (pcfg.crops.get("stage_label")
@@ -379,6 +422,9 @@ def main(argv: list[str] | None = None) -> int:
                         subtitle_box=sub_box, live=is_live,
                         left_title_map=pcfg.left_title_map())
                 else:
+                    is_live = bool(args.url and (".m3u8" in args.url
+                                                 or "youtube.com" in args.url
+                                                 or "youtu.be" in args.url))
                     screen_tracker = NameStripTracker(
                         args.screen_video,
                         legislators=(getattr(roster, "committee_members", None)
@@ -387,7 +433,8 @@ def main(argv: list[str] | None = None) -> int:
                         officials=getattr(roster, "officials", None) or [],
                         interval=args.screen_interval,
                         screen_offset=screen_offset,
-                        audio_wall_start=audio_wall_start)
+                        audio_wall_start=audio_wall_start,
+                        live=is_live)
             elif args.screen_id:
                 from .screen_tracker import ScreenTracker
                 screen_tracker = ScreenTracker(

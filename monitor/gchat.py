@@ -141,9 +141,11 @@ class GChatNotifier:
     內容含內部判斷（應分派、摘要），依規格只出現在 Google Chat。
     """
 
-    def __init__(self, client: GChatClient, meeting: str = ""):
+    def __init__(self, client: GChatClient, meeting: str = "",
+                 store=None):
         self.client = client
         self.meeting = meeting
+        self.store = store
         self.skipped = 0
 
     def notify(self, alert: Alert, alert_id: int | None = None) -> None:
@@ -153,7 +155,14 @@ class GChatNotifier:
         topic = alert.keywords[0] if alert.keywords else str(alert_id or "x")
         thread_key = f"{alert.member or '未辨識'}:{topic}"
         text = build_stage1_text(alert, self.meeting, include_internal=True)
-        self.client.send(text, thread_key=thread_key)
+        ok = self.client.send(text, thread_key=thread_key)
+        if self.store is not None:
+            try:
+                self.store.add_gchat_push(
+                    alert_id=alert_id, status="sent" if ok else "failed",
+                    error=None if ok else (self.client.last_error or "unknown"))
+            except Exception:
+                pass
 
     def notify_followup(self, follow) -> None:
         alert = follow.alert

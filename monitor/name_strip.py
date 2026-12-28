@@ -372,14 +372,25 @@ class NameStripTracker:
             if self.live:
                 from .screen_id import _ffmpeg
                 import subprocess
-                cmd = [_ffmpeg(), "-v", "error", "-rw_timeout", "8000000",
-                       "-i", self.video, "-frames:v", "1", "-q:v", "2",
-                       str(frame), "-y"]
+                cmd = [_ffmpeg(), "-v", "error", "-rw_timeout", "6000000",
+                       "-i", self.video,
+                       "-frames:v", "1", "-q:v", "2", str(frame), "-y"]
                 try:
-                    subprocess.run(cmd, capture_output=True, timeout=20)
+                    subprocess.run(cmd, capture_output=True, timeout=12)
                 except Exception:
                     pass
                 ok = frame.exists() and frame.stat().st_size > 2000
+                if ok:
+                    try:
+                        import shutil as _sh, json as _json, time as _time
+                        tmp = Path("/tmp/monitor_latest_frame.tmp.jpg")
+                        _sh.copyfile(frame, tmp)
+                        tmp.replace("/tmp/monitor_latest_frame.jpg")
+                        Path("/tmp/monitor_latest_frame.json").write_text(
+                            _json.dumps({"wall": _time.time(), "t": t}),
+                            encoding="utf-8")
+                    except Exception:
+                        pass
             else:
                 ok = grab_frame(self.video, t, frame)
             if not ok:
