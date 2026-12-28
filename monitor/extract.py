@@ -23,6 +23,12 @@ _RE_NAME_SPEAK = re.compile(rf"([{_CJK}]{{2,4}})(?:委員|召委)"
                             rf"(?:發言|質詢|詢問|諮詢)")
 _RE_NAME_INVITE = re.compile(rf"請(?:登記第[一二三四五六七八九十\d]+位)?"
                             rf"(?:委員|召委)?([{_CJK}]{{2,4}})(?:委員|召委)")
+# 「有請提案人林楚英委員做提案說明」「首先請邱盈委員說明提案要旨」
+_RE_NAME_INVITE_ROLE = re.compile(
+    rf"(?:有請|請|邀請|麻煩)\s*"
+    rf"(?:提案人|提案委員|提案說明(?:委員)?|報告人|說明人|報告委員|"
+    rf"登記第[一二三四五六七八九十\d]+位(?:的)?(?:委員)?|下一位(?:委員)?)?\s*"
+    rf"([{_CJK}]{{2,4}})\s*(?:委員|召委)")
 _RE_CHAIR_NEXT = re.compile(
     rf"(?:接下來|現在|我們|要|接著|邀請|有請)[^，。]{{0,6}}?請\s*"
     rf"([{_CJK}]{{2,4}})(?:委員|召委)")
@@ -154,6 +160,10 @@ class NameRoster:
         self.all_members = [n for n in (all_members or []) if n]
         self.committee_members = [n for n in (committee_members or []) if n]
         self.officials = [n for n in (officials or []) if n]
+        # (部會, 職稱, 姓名)：主席唱名/介紹官員時用來解析「官員：姓名 職稱」
+        self.official_roles: list[tuple[str, str, str]] = []
+        self.chairs: list[str] = []
+        self.chair: str = ""      # 本場會議主席全名（--chair／委員會名單）
         self.aliases: dict[str, str] = {}
         self.corrections: list[tuple[str, str]] = []
 
@@ -164,11 +174,21 @@ class NameRoster:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         committee_map = data.get("committees") or {}
         officials = []
-        for ministry in (data.get("officials") or {}).values():
-            if isinstance(ministry, dict):
-                officials.extend(str(v) for v in ministry.values())
+        official_roles = []
+        for ministry, roles in (data.get("officials") or {}).items():
+            if isinstance(roles, dict):
+                for title, name in roles.items():
+                    if not name:
+                        continue
+                    officials.append(str(name))
+                    official_roles.append(
+                        (str(ministry), str(title), str(name)))
         roster = cls(data.get("all_members") or [],
                      committee_map.get(committee) or [], officials)
+        roster.official_roles = official_roles
+        chairs_map = data.get("chairs") or {}
+        roster.chairs = [str(x) for x in (chairs_map.get(committee) or [])
+                         if x]
         roster.aliases = {str(k): str(v) for k, v in
                           (data.get("aliases") or {}).items()}
         return roster
@@ -216,6 +236,31 @@ class NameRoster:
                     self.corrections.append((name, chosen))
                 return chosen
             return ""      # 同分多候選 → 不猜
+        # 兩字頭銜式誤聽（例：邱盈 → 邱議瑩）：同姓且音節為名冊姓名
+        # 的「子序列」（略過被吃掉的中間字），且全池唯一才採用，不硬猜。
+        if len(name) == 2:
+            try:
+                nsyl = _py_syllables(name)
+            except Exception:
+                nsyl = []
+            if len(nsyl) == 2 and nsyl[1]:
+                pool2 = []
+                for cand in (list(self.committee_members)
+                             + list(self.all_members)):
+                    if cand and cand not in pool2 and len(cand) >= 3:
+                        pool2.append(cand)
+                hits = []
+                for cand in pool2:
+                    try:
+                        csyl = _py_syllables(cand)
+                    except Exception:
+                        continue
+                    if (len(csyl) >= 3 and csyl[0] == nsyl[0]
+                            and nsyl[1] in csyl[1:]):
+                        hits.append(cand)
+                if len(hits) == 1:
+                    self.corrections.append((name, hits[0]))
+                    return hits[0]
         # 拼音對不上時，退回「本委員會名單」的 edit distance ≤2（唯一者）
         if self.committee_members:
             near = [( _edit_distance(name, c, 2), c)
@@ -244,20 +289,137 @@ def _looks_like_person(name: str) -> bool:
     return bool(name) and not any(name.endswith(t) for t in _TITLE_SUFFIX)
 
 
+_INVITE_ANY_RE = re.compile(
+    r"(?:有請|請|邀請|我們請|接下來請|現在請|接著請|麻煩)\s*"
+    r"([\u4e00-\u9fff]{2,4}?)\s*(?:召集)?委員")
+_SURNAME_INVITE_RE = re.compile(
+    r"(?P<kind>非常感謝|有請|請|邀請|我們請|接下來請|現在請|接著請|謝謝|感謝)"
+    r"\s*(?P<ch>[\u4e00-\u9fff])\s*委員(?![的之])")
+_SURNAME_BAD = set("各位全在於所本該與次兩一男女沙發")
+_BILL_TEXT_RE = re.compile(
+    r"(第\s*[0-9一二三四五六七八九十百]+\s*條|本條例|本草案|修正草案|"
+    r"行政院提案|委員.{1,10}等人提案|等人提案|修正動議|施行細則|章明)")
+_BILL_DIALOG_RE = re.compile(
+    r"本席|請教|請問|我想|我覺得|我認為|部長|署長|主委|次長|主任委員|"
+    r"委員長|謝謝主席|主席好|發言|提案人|說明|意見")
+
+
+def is_bill_reading(text: str) -> bool:
+    """主席／議事人員朗讀法條或提案（條文檢視）：無人稱對話線索。"""
+    t = text or ""
+    return bool(_BILL_TEXT_RE.search(t)) and not _BILL_DIALOG_RE.search(t)
+
+
 class SpeakerTracker:
     """跨段追蹤目前發言的委員（以主席唱名為準，可用名冊校正）。"""
 
     def __init__(self, roster: "NameRoster | None" = None) -> None:
         self.member = ""
         self.roster = roster
+        self.chair = (getattr(roster, "chair", "") or "") if roster else ""
         self.raw_member = ""
         self.chair_intro = False   # 主席介紹在場委員/列席官員的段落中
         self.just_thanked: str | None = None  # 主席剛說「感謝X委員」→ 可回填未辨識段
+        # 區分「主席主持」與「委員本人發言」：主席名字可能同時是委員（召委），
+        # pipeline 靠這兩個旗標避免把主席議事段/官員報告混進委員卡。
+        self.is_chair_turn = False
+        self.official = ""         # 目前單獨發言的列席官員（如「龔明鑫 部長」）
+        self.is_official_turn = False
         # v13 回合時間軸（P0-3）：turn_member = 本回合委員；turn_event = start/end
         self.turn_member = ""
         self.turn_event: str | None = None
 
     _INVITE_RE = None
+
+    def _chair_label(self) -> str:
+        """主席段顯示全名（有設定本場主席時）；未設定才退回「主席」。"""
+        self.is_chair_turn = True
+        self.is_official_turn = False
+        return self.chair or "主席"
+
+    def _official_label(self) -> str:
+        self.is_chair_turn = False
+        self.is_official_turn = True
+        return f"官員：{self.official}"
+
+    _OFFICIAL_TITLE_RE = re.compile(
+        r"(副主任委員|主任委員|副部長|政務次長|常務次長|部長|次長|"
+        r"副主委|主委|副署長|署長|副局長|局長|副處長|處長|副司長|司長|"
+        r"主任秘書|主秘|副院長|院長|專門委員|專委|副總經理|執行秘書|"
+        r"組長|科長)")
+
+    def _handover_official(self, text: str, norm: str) -> str:
+        """主席把發言權交給官員（請…部長/署長…報告/說明）→ 回傳官員標籤。
+
+        只在主席式語句判斷：有「請/有請/邀請/麻煩」+ 職稱，且後面接
+        「報告/說明/答覆/回答/補充/列席」；委員質詢中的「請部長說明」
+        不在此切換（交由 self.member 分支維持委員回合）。
+        """
+        m = re.search(
+            r"(?:現在請|接下來請|接下來有請|首先請|接著請|有請|邀請|麻煩|請)"
+            r"[^，。；]{0,28}?"
+            r"(?P<title>副主任委員|主任委員|副部長|政務次長|常務次長|部長|"
+            r"次長|副主委|主委|副署長|署長|副局長|局長|副處長|處長|副司長|"
+            r"司長|主任秘書|主秘|副院長|院長|專門委員|專委|組長|科長)"
+            r"[^，。；]{0,36}?"
+            r"(?:報告|說明|答覆|回答|補充|列席|備詢)", text)
+        if not m:
+            return ""
+        title = m.group("title")
+        span = m.group(0)
+        # 委員質詢句（「我想請部長說明」）不是主席交接
+        if self.member and not re.search(r"報告|業務報告|進行報告", span):
+            return ""
+        if self.member and re.search(r"我想|請教|請問|是不是|嗎", text[:20]):
+            return ""
+        roles = list(getattr(self.roster, "official_roles", [])
+                     if self.roster is not None else [])
+        # 1) 部會 + 職稱完全對到名冊（經濟部部長 → 龔明鑫）
+        for ministry, rtitle, name in roles:
+            if rtitle == title and ministry and ministry in text:
+                return f"{name} {title}"
+        # 2) 姓名直接出現在字串（完整名冊姓名）
+        for _ministry, rtitle, name in roles:
+            if name and name in text:
+                return f"{name} {rtitle}"
+        # 3) 只對到職稱：同名冊唯一才用
+        by_title = [r for r in roles if r[1] == title]
+        if len(by_title) == 1:
+            return f"{by_title[0][2]} {title}"
+        # 4) 擷取職稱前後的姓名（X部長 / 部長X）
+        pre = text[:text.find(title)]
+        nm = re.search(rf"([{_CJK}]{{2,4}})\s*$", pre)
+        raw = nm.group(1) if nm else ""
+        # 職稱前若黏機關名（例「公共工程委員會陳金德」），取後 3 字並去機關尾字
+        if len(raw) >= 3:
+            tail = raw[-3:]
+            if tail[0] in "部會署局院處":
+                tail = tail[1:]
+            if len(tail) >= 2:
+                raw = tail
+        if raw:
+            raw = _clean_name(raw)
+            if self.roster is not None:
+                fixed = self.roster.correct(raw)
+                if fixed:
+                    return f"{fixed} {title}"
+            if 2 <= len(raw) <= 4 and _looks_like_person(raw):
+                return f"{raw} {title}"
+        return title
+
+    def _resolve_surname(self, ch: str) -> str:
+        """姓氏唱名（請黃委員／謝謝楊委員）→ 委員會名單唯一者，否則待核。"""
+        if self.roster is not None:
+            cm = [m for m in (getattr(self.roster, "committee_members", []) or [])
+                  if m.startswith(ch)]
+            if len(cm) == 1:
+                return cm[0]
+            if not cm:
+                am = [m for m in (getattr(self.roster, "all_members", []) or [])
+                      if m.startswith(ch)]
+                if len(am) == 1:
+                    return am[0]
+        return f"{ch}委員（待核）"
 
     def update(self, text: str) -> str:
         """回傳「這一段的委員」；主席/議事段回空字串（修正 2:33:54 誤掛
@@ -268,22 +430,59 @@ class SpeakerTracker:
         「若華召集」；「委員不在/請假」直接結束回合。
         """
         self.turn_event = None
+        self.is_chair_turn = False
+        self.is_official_turn = False
         if not text:
-            return self.member
+            if self.member:
+                return self.member
+            if self.official:
+                return self._official_label()
+            return self._chair_label()
         norm = text.replace("召集委員", "委員").replace("召委", "委員")
-        if re.search(r"委員\S{0,6}(不在|請假|缺席)", norm):
+        # 115/12/16 修復：同段多個唱名＋缺席（有請A委員不在…有請B委員）→
+        # 逐個看「到下一唱名前的文字」是否含不在；最後一個未缺席者為新回合。
+        invited = None
+        absent_any = False
+        _ms = list(_INVITE_ANY_RE.finditer(norm))
+        for _i, _m in enumerate(_ms):
+            nm = _clean_name(_m.group(1))
+            if not (2 <= len(nm) <= 4) or nm in _NAME_STOP:
+                continue
+            if any(b in nm for b in _NAME_BAD_PARTS):
+                continue
+            _end = _ms[_i + 1].start() if _i + 1 < len(_ms) else len(norm)
+            _tail = norm[_m.end():_end]
+            if re.search(r"不在|請假|缺席", _tail):
+                absent_any = True
+                continue
+            invited = nm
+        if invited:
+            new_member = (self.roster.correct(invited)
+                          if self.roster is not None else invited)
+            if new_member and _looks_like_person(new_member):
+                if new_member != self.turn_member:
+                    self.turn_event = "start"
+                self.raw_member = invited
+                self.member = new_member
+                self.turn_member = new_member
+                self.official = ""
+                return self._chair_label()
+        if absent_any or re.search(r"委員\S{0,6}(不在|請假|缺席)", norm):
             self.member = ""
             self.turn_member = ""
             self.turn_event = "end"
-            return "主席"
+            self.official = ""
+            return self._chair_label()
         if re.search(r"介紹.{0,4}(在場|列席|人員|委員|官員)|也介紹|介紹一下",
                      norm):
             self.chair_intro = True
         if self.chair_intro:
-            if re.search(r"委員.{0,2}(發言|質詢|諮詢)", text):
+            # 介紹段結束訊號：委員發言/質詢/諮詢/說明、主席開場白、謝謝主席
+            if (re.search(r"委員.{0,2}(發言|質詢|諮詢|說明)", text)
+                    or re.search(r"^(?:主席各位|各位同仁|謝謝主席|本席)", norm)):
                 self.chair_intro = False
             else:
-                return "主席"
+                return self._chair_label()
         # 「X委員」單獨成段（主席唱名被 ASR 切成獨立短句，如「油耗委員」）
         m_short = re.fullmatch(rf"\s*([{_CJK}]{{2,4}})委員[，。]?\s*", norm)
         if m_short:
@@ -296,8 +495,10 @@ class SpeakerTracker:
                 if self.member:
                     self.turn_member = self.member
                     self.turn_event = "start"
-                return "主席"
-        for pattern in (_RE_NAME_SPEAK, _RE_NAME_INVITE, _RE_CHAIR_NEXT,
+                    self.official = ""
+                return self._chair_label()
+        for pattern in (_RE_NAME_INVITE_ROLE, _RE_NAME_SPEAK,
+                        _RE_NAME_INVITE, _RE_CHAIR_NEXT,
                         _RE_NAME_SHORT, _RE_NEXT_SPEAKER):
             found = None
             for match in pattern.finditer(norm):
@@ -317,7 +518,53 @@ class SpeakerTracker:
                         self.turn_event = "start"
                     self.member = new_member
                     self.turn_member = new_member
-                    return "主席"   # 唱名段是主席說話，但 member 已記住委員
+                    self.official = ""
+                    return self._chair_label()   # 唱名段是主席說話，但 member 已記住委員
+                # 有名冊但校正不到（同分/查無）→ 不沿用上一位委員，避免錯掛
+                self.member = ""
+                self.turn_member = ""
+                self.official = ""
+                return self._chair_label()
+        # 寬鬆唱名：ASR 把「請邱若華召委發言」聽成「請邱樂華張偉發言」等，
+        # 只要「請…(發言/質詢)」間的字串可由名冊校正回本會委員即採用。
+        loose = re.search(r"(?:請|邀請|有請|接著有請|接下來請)[^，。]{0,8}?"
+                          r"([\u4e00-\u9fff]{2,8})(?:發言|質詢|諮詢)", norm)
+        if loose:
+            cap = _clean_name(loose.group(1))
+            for L in (4, 3, 2):
+                if len(cap) < L:
+                    continue
+                cand = cap[:L]
+                if cand in _NAME_STOP or any(b in cand for b in _NAME_BAD_PARTS):
+                    continue
+                fixed = (self.roster.correct(cand)
+                         if self.roster is not None else "")
+                pool = set(getattr(self.roster, "committee_members", []) or [])                     if self.roster is not None else set()
+                if fixed and (not pool or fixed in pool):
+                    if fixed != self.turn_member:
+                        self.turn_event = "start"
+                    self.raw_member = cand
+                    self.member = fixed
+                    self.turn_member = fixed
+                    self.official = ""
+                    return self._chair_label()
+        sm = _SURNAME_INVITE_RE.search(norm)
+        if sm and sm.group("ch") not in _SURNAME_BAD:
+            _nm = self._resolve_surname(sm.group("ch"))
+            if _nm:
+                if sm.group("kind") in ("謝謝", "感謝", "非常感謝"):
+                    self.just_thanked = _nm
+                    self.member = ""
+                    self.turn_member = ""
+                    self.turn_event = "end"
+                    return self._chair_label()
+                self.raw_member = _nm
+                if _nm != self.turn_member:
+                    self.turn_event = "start"
+                self.member = _nm
+                self.turn_member = _nm
+                self.official = ""
+                return self._chair_label()
         thanks = re.search(
             rf"(?:謝謝|感謝|非常感謝|謝謝您)[，,\s]*(?:我們)?\s*"
             rf"([{_CJK}]{{2,4}})\s*(?:委員|召委)"
@@ -331,16 +578,68 @@ class SpeakerTracker:
             self.member = ""
             self.turn_member = ""
             self.turn_event = "end"
-            return "主席"
+            off = self._handover_official(text, norm)
+            self.official = off
+            return self._chair_label()
+        # 主席感謝官員（謝謝部長/署長…）→ 官員報告結束，回到主席
+        if re.search(r"(?:謝謝|感謝|非常感謝)\s*[^，。]{0,6}"
+                     r"(?:部長|署長|主委|主任委員|局長|處長|司長|院長|"
+                     r"副署長|副部長|次長)", norm):
+            self.official = ""
+            return self._chair_label()
+        # 若目前是官員報告段：主席未完稿的內容文字續歸官員；
+        # 只有明確回到議事/唱名/致謝才切回主席。
+        if self.official:
+            # 官員報告開場白（「主席 各位委員大家好」）仍屬官員報告，
+            # 不得被「各位委員…好」主席字樣搶走。
+            if (re.search(r"^(?:主席[\s，,]*)?各位(?:委員|同仁)", norm)
+                    and not re.search(r"謝謝|散會|會議結束|宣讀|刊登公報",
+                                      norm)):
+                return self._official_label()
+            chair_switch = bool(
+                _CHAIR_ONLY_RE.search(norm)
+                or re.search(r"刊登公報|委員詢答|合併詢答|詢答結束|"
+                             r"謝謝.{0,6}(部長|署長)|請.{0,8}委員", norm))
+            if not chair_switch:
+                return self._official_label()
+            self.official = ""
         if (_CHAIR_ONLY_RE.search(norm) or _CHAIR_SHORT_RE.match(norm.strip())
-                or re.search(rf"登記第|請[^，。]{{0,8}}委員|委員.{{0,2}}發言",
-                             norm)):
-            return "主席"
-        # 主席請官員（有請／麻煩／我們請／邀請 部長、署長…）：判主席，
-        # 但不攔「請署長說明」這種委員追問句（避免吃掉委員回合。
+                or re.search(rf"登記第|(?:請問|請)各位委員|"
+                             rf"請[^，。]{{0,8}}委員(?:發言|質詢|諮詢|報告)|"
+                             rf"委員.{{0,2}}發言", norm)):
+            return self._chair_label()
+        # 主席請官員（有請／麻煩／我們請／邀請 部長、署長…）報告：
+        # 進入官員報告段（後續段落標「官員：姓名 職稱」）；委員追問句
+        # 「請署長說明」在 self.member 非空時不切換。
+        # 有請X部長（無「報告」字樣）→ 主席請官員，不吃掉委員回合
         if re.search(r"(?:有請|麻煩|我們請|邀請).{0,10}"
-                     r"(部長|署長|主委|局長|處長|司長|院長|主任委員)", norm):
-            return "主席"
+                     r"(部長|署長|主委|局長|處長|司長|院長|主任委員)", norm) \
+                and not re.search(r"報告", text):
+            return self._chair_label()
+        off = self._handover_official(text, norm)
+        if off and not self.member:
+            self.member = ""
+            self.turn_member = ""
+            self.turn_event = "end"
+            self.official = off
+            return self._chair_label()
+        # 無唱名但明顯是機關業務報告（例：主席未唱名直接由主委報告）：
+        # 歸官員報告，不列未辨識。
+        if (not self.member and not self.official
+                and re.search(r"主席.{0,6}各位委員|各位委員.{0,4}(?:大家)?早|"
+                              r"應邀(?:列席)?(?:貴委員會)?報告|業務報告|"
+                              r"施政報告|報告如下|跟大家報告|謹摘要", text)
+                and not re.search(r"報告事項|宣讀|議事錄|決議|請問|請教|"
+                                  r"本席|要求|凍結|刪減", text)):
+            self.official = "報告"
+            self.is_official_turn = True
+            return self._official_label()
+        # 法條／提案朗讀（條文檢視）：無人稱對話線索 → 主席／議事人員宣讀
+        if is_bill_reading(norm):
+            self.member = ""
+            self.turn_member = ""
+            self.official = ""
+            return self._chair_label()
         # 官員回應段落：延用本回合委員（提醒要歸屬到提出質詢的委員）
         if self.member:
             return self.member
@@ -349,14 +648,14 @@ class SpeakerTracker:
                      r"會議|謝謝大家|散會|司長|處長|局長|主秘|主任秘書|"
                      r"參事|副署長|副主委|議程|截止收件|師長|技正|科長|"
                      r"專委|參議|組長|主任", text):
-            return "主席"
+            return self._chair_label()
         return "委員（未辨識）"
 
 
 _CHAIR_ONLY_RE = re.compile(
     r"(宣讀|(?<!主)決議|改為主決議|保留送協商|照案通過|遵照辦理|"
     r"會議結束|散會|報告及.(詢|巡).答完畢|"
-    r"討論事項|預算審查|請議事人員|列入紀錄|刊登報告|"
+    r"討論事項|預算審查|請議事人員|列入紀錄|刊登報告|刊登公報|委員詢答|"
     r"登記.{0,2}諮詢|發言完畢|休息|繼續處理.*案|主席有請|"
     r"我們謝謝.{0,4}(部長|署長|主委|局長|處長|司長)|"
     r"各位委員.{0,4}(早安|早|好)|"
@@ -414,8 +713,11 @@ def summarize(text: str, keywords: list[str] | None = None,
         picked.append(piece)
         if len("；".join(picked)) >= 40 or len(picked) == 2:
             break
-    out = "；".join(picked)[:limit]
-    return out + ("…" if len("；".join(picked)) > limit else "")
+    joined = "；".join(picked)
+    out = joined[:limit]
+    if len(joined) > limit:
+        return out + "…"
+    return out if out.endswith(("。", "！", "？", "…")) else out + "。"
 
 
 _CONJ = ("但是", "不過", "所以", "因為", "如果", "另外", "然後", "而且",

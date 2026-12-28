@@ -39,10 +39,11 @@ from pathlib import Path
 from .screen_tracker import (CONFIRM_MIN_RATIO, CONFIRM_MIN_READS,
                              CONFIRM_MIN_SPAN, CONFIRM_WINDOW, arbitrate,
                              detect_handover)
+from .resources import local_inference_lock
 
 LEFT_STRIP = (0.030, 0.18, 0.145, 0.78)
 RIGHT_STRIP = (0.875, 0.21, 0.985, 0.80)
-WALL_CLOCK_BOX = (0.42, 0.90, 0.85, 1.00)
+WALL_CLOCK_BOX = (0.40, 0.89, 0.785, 0.985)
 BOUNDARY_GUARD = 30.0
 WALL_RECALIBRATE = 600.0
 WALL_DEGRADE_AFTER = 120.0
@@ -69,17 +70,9 @@ def fuzzy_match_name(text: str, names: list[str],
         if cand == name:
             return name
         score = difflib.SequenceMatcher(None, cand, name).ratio()
-        # 直式 OCR 常把「立法委員」與括號殘字黏在姓名後（洪孟槽國色相）：
-        # 以姓名長度±1 的滑動窗比對，取最佳相似度。
-        if len(cand) > len(name):
-            L = len(name)
-            for i in range(0, len(cand) - L + 1):
-                w = cand[i:i + L]
-                score = max(score,
-                            difflib.SequenceMatcher(None, w, name).ratio())
-        hits = len(set(cand) & set(name))
+        hits = sum(1 for ch in cand if ch in name)
         if hits:
-            score = max(score, hits / max(len(name), min(len(cand), len(name) + 1)) * 0.9)
+            score = max(score, hits / max(len(name), len(cand)) * 0.9)
         if score > best_score:
             best, best_score = name, score
     return best if best_score >= threshold else ""
@@ -91,9 +84,11 @@ _WALL_RE = re.compile(
 
 
 def parse_wall_clock(text: str) -> float | None:
-    m = _WALL_RE.search(text or "")
+    # OCR 常把 ":" 認成 ";"、"：" 或全形；先正規化再解析
+    norm = re.sub(r"[；;：]", ":", text or "")
+    m = _WALL_RE.search(norm)
     if not m:
-        m2 = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", text or "")
+        m2 = re.search(r"(\d{1,2}):(\d{2}):(\d{2})", norm)
         if not m2:
             return None
         h, mi, s = (int(x) for x in m2.groups())
@@ -113,7 +108,6 @@ class StripSignal:
     wall: float | None = None
     raw_left: str = ""
     raw_right: str = ""
-    # 院會模式：左上階段標籤、下方同步聽打字幕（委員會預設不讀）
     stage_text: str = ""
     subtitle_text: str = ""
 
@@ -132,8 +126,10 @@ def _confirmed(signals, side, t):
 
 
 def _smoothed(signals, side, t):
+    # 只取 60 秒窗內最近 5 個成功讀值；不可用數分鐘前的舊命中補位
+    # （009 事故：t=825 的單格「陳雪生」被帶到 t=1245 補成假卡）。
     recent = [getattr(s, side) for s in signals
-              if getattr(s, side) and s.t <= t][-5:]
+              if getattr(s, side) and t - CONFIRM_WINDOW < s.t <= t][-5:]
     if not recent:
         return ""
     return Counter(recent).most_common(1)[0][0]
@@ -220,13 +216,12 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
                     left_box=None, right_box=None, left_names=None,
                     right_names=None, stage_box=None, subtitle_box=None,
                     left_title_map=None):
-    """OCR 一格拉姓名條（+院會階段的左上標籤／下方字幕）。
+    """OCR 一格拉姓名條（院會模式可加讀階段標籤／下方字幕）。
 
-    預設 committee 行為不變：左=委員(legislators)、右=備詢者(officials)。
-    院會模式由 NameStripTracker 傳入 left_box/right_box 與
-    left_names/right_names（左=備詢者名冊、右=委員名冊）。
+    預設 committee：左=委員(legislators)、右=備詢者(officials)。
+    院會：由 NameStripTracker 傳入左右 names 與 crop（左=備詢者、右=委員）。
     """
-    from PIL import Image
+    from PIL import Image, ImageOps
     from .screen_id import _ocr
     try:
         frame = Image.open(frame_path)
@@ -238,11 +233,15 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
     left_names = legislators if left_names is None else left_names
     right_names = officials if right_names is None else right_names
 
-    def crop_text(box, lang="chi_tra_vert", psm=5, scale=2):
+    def crop_text(box, lang="chi_tra_vert", psm=5,
+                  grayscale=False, scale=2):
         x0, y0, x1, y1 = box
         crop = frame.crop((int(w * x0), int(h * y0),
                            int(w * x1), int(h * y1)))
-        crop = crop.resize((int(crop.width * scale), int(crop.height * scale)))
+        if grayscale:
+            crop = ImageOps.autocontrast(crop.convert("L"))
+        crop = crop.resize((int(crop.width * (scale if scale != 2 else 2)),
+                            int(crop.height * (scale if scale != 2 else 2))))
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "strip.png"
             crop.save(p)
@@ -255,7 +254,6 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
     if plenary_strip:
         left_name = fuzzy_match_name(raw_left, left_names)
         right_name = fuzzy_match_name(raw_right, right_names)
-        # 低解析度（640x360 VOD）OCR 對放大倍率敏感：主倍率未命中時補讀 3x
         if not left_name:
             alt = crop_text(left_box, scale=3)
             if alt:
@@ -275,8 +273,8 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
     else:
         left_name = fuzzy_match_name(raw_left, left_names)
         right_name = fuzzy_match_name(raw_right, right_names)
-    # 牆鐘是水平數字（11-18-115 10:04:16），chi_tra 讀不出，用 eng
-    wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7)
+    wall_text = crop_text(WALL_CLOCK_BOX, lang="eng", psm=7,
+                          grayscale=True, scale=3)
     stage_text = ""
     subtitle_text = ""
     if stage_box is not None:
@@ -290,7 +288,6 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
         right_sub = crop_text((mid, y0, x1, y1), lang="chi_tra", psm=6,
                               scale=2).replace("\n", " ")
         subtitle_text = (left_sub + " " + right_sub).strip()
-        # 大字橫幅（例：院會 休息／休息至下午2時30分）補進階段文字
         banner_box = (max(0.0, x0 - 0.12), min(0.95, y0 + 0.02),
                       min(1.0, x1 + 0.16), min(1.0, y1 - 0.06))
         banner = crop_text(banner_box, lang="chi_tra", psm=6,
@@ -298,9 +295,7 @@ def ocr_strip_frame(frame_path, legislators, officials, *,
         if any(k in banner for k in ("休息", "臨別", "討論", "質詢", "表決")):
             stage_text = (stage_text + " " + banner).strip()
     return StripSignal(
-        t=0.0,
-        left=left_name,
-        right=right_name,
+        t=0.0, left=left_name, right=right_name,
         wall=parse_wall_clock(wall_text),
         raw_left=raw_left, raw_right=raw_right,
         stage_text=stage_text, subtitle_text=subtitle_text)
@@ -316,7 +311,6 @@ class NameStripTracker:
         self.video = video
         self.legislators = legislators or []
         self.officials = officials or []
-        # 院會模式：左右相反（左備詢者、右委員），可加讀階段標籤與字幕
         self.layout = layout
         self.live = live
         self.left_box = ((crops or {}).get("left") if layout == "plenary"
@@ -343,6 +337,10 @@ class NameStripTracker:
             self.aligner.offset = self._known_offset
             self.aligner.calibrated = True
         self._last_sample = -1e18
+        # audio_wall_start 校準：單格誤讀與重複抽 t=0 的防護
+        self._wall_candidates = []
+        self._calib_attempts = 0
+        self._calib_last_t = -1e18
         self.enabled = enabled
         self.disabled_reason = ""
         self._thread = None
@@ -367,28 +365,24 @@ class NameStripTracker:
     def _default_sample(self, t):
         from .screen_id import grab_frame
         with tempfile.TemporaryDirectory() as tmp:
-            # 用 PNG 無損：JPEG q3 會讓左側姓名條 OCR 命中從 15/34 掉到 4/34
             frame = Path(tmp) / "frame.png"
             if self.live:
                 from .screen_id import _ffmpeg
                 import subprocess
                 cmd = [_ffmpeg(), "-v", "error", "-rw_timeout", "6000000",
-                       "-i", self.video,
-                       "-frames:v", "1", "-q:v", "2", str(frame), "-y"]
+                       "-i", self.video, "-frames:v", "1", "-q:v", "2",
+                       str(frame), "-y"]
                 try:
-                    subprocess.run(cmd, capture_output=True, timeout=12)
+                    subprocess.run(cmd, capture_output=True, timeout=20)
                 except Exception:
                     pass
                 ok = frame.exists() and frame.stat().st_size > 2000
                 if ok:
                     try:
-                        import shutil as _sh, json as _json, time as _time
-                        tmp = Path("/tmp/monitor_latest_frame.tmp.jpg")
-                        _sh.copyfile(frame, tmp)
-                        tmp.replace("/tmp/monitor_latest_frame.jpg")
-                        Path("/tmp/monitor_latest_frame.json").write_text(
-                            _json.dumps({"wall": _time.time(), "t": t}),
-                            encoding="utf-8")
+                        import shutil as _sh, time as _time
+                        tmpf = Path("/tmp/monitor_latest_frame.tmp.jpg")
+                        _sh.copyfile(frame, tmpf)
+                        tmpf.replace("/tmp/monitor_latest_frame.jpg")
                     except Exception:
                         pass
             else:
@@ -397,15 +391,15 @@ class NameStripTracker:
                 return StripSignal(t=t)
             if self.layout == "plenary":
                 sig = ocr_strip_frame(
-                    frame, [], [],
-                    left_box=self.left_box, right_box=self.right_box,
-                    left_names=self.officials, right_names=self.legislators,
-                    stage_box=self.stage_box, subtitle_box=self.subtitle_box,
+                    frame, [], [], left_box=self.left_box,
+                    right_box=self.right_box, left_names=self.officials,
+                    right_names=self.legislators, stage_box=self.stage_box,
+                    subtitle_box=self.subtitle_box,
                     left_title_map=self.left_title_map)
             else:
-                sig = ocr_strip_frame(frame, self.legislators, self.officials,
-                                      left_box=self.left_box,
-                                      right_box=self.right_box)
+                sig = ocr_strip_frame(
+                    frame, self.legislators, self.officials,
+                    left_box=self.left_box, right_box=self.right_box)
             sig.t = t
             return sig
 
@@ -416,7 +410,9 @@ class NameStripTracker:
             return self.signals[-1] if self.signals else None
         self._last_sample = t
         try:
-            raw = self._sample_fn(t)
+            # OCR 與 ASR／本機摘錄共用本機推論鎖，避免同時搶 CPU/GPU。
+            with local_inference_lock("ocr"):
+                raw = self._sample_fn(t)
         except Exception as exc:
             print(f"[姓名條辨識] t={t:.0f}s 辨識失敗，跳過：{exc!r}",
                   file=sys.stderr)
@@ -435,22 +431,55 @@ class NameStripTracker:
             self._feed_wall(sig)
         return sig
 
+    def _accept_wall_sample(self, yt_t, wall):
+        """audio_wall_start 模式收牆鐘樣本：需兩格一致才校準，
+        避免單格 OCR 誤讀把 offset 鎖到影片外；已校準後忽略離群值。"""
+        cand = (float(wall) - self._audio_wall_start) - float(yt_t)
+        if self.aligner.calibrated:
+            if abs(cand - self.aligner.offset) > 300.0:
+                return
+            self.aligner.add(yt_t, wall, 0.0, self._audio_wall_start)
+            return
+        self._wall_candidates.append((yt_t, cand))
+        del self._wall_candidates[:-10]
+        cluster = sorted(o for _, o in self._wall_candidates
+                         if abs(o - cand) <= 120.0)
+        if len(cluster) < 2:
+            return
+        offset = cluster[len(cluster) // 2]
+        self.aligner.samples.append((yt_t, offset))
+        self.aligner.offset = offset
+        self.aligner.calibrated = True
+        self.aligner._last_calibrate = yt_t
+        self.aligner.last_wall_t = yt_t
+
     def _feed_wall(self, sig):
         """每格牆鐘讀值餵給 WallAligner：首次校準、續期（last_wall_t）、
         每 10 分鐘重校 offset。"""
         if self._audio_wall_start is not None:
             # 音訊 t=0 牆鐘固定；任一份影格牆鐘都能解出影像→音訊偏移
-            self.aligner.add(sig.t, sig.wall, 0.0, self._audio_wall_start)
+            self._accept_wall_sample(sig.t, sig.wall)
         elif self._known_offset is not None:
             # 已知 screen_offset：用一致的 (t, wall) 樣本維持校準與續期
             self.aligner.add(sig.t, sig.wall,
                              sig.t + self._known_offset, sig.wall)
 
-    def _ensure_calibrated(self):
-        """audio_wall_start 模式：先抽一格讀影像牆鐘，立即求出偏移。"""
+    def _ensure_calibrated(self, t=0.0):
+        """audio_wall_start 模式：最多嘗試 2 次且相隔 60 秒媒體時間，
+        不在每個 chunk 重吸 t=0 影格（原 Bug：牆鐘漏讀時每 chunk 跑
+        3 次 tesseract，整場卡死）。主要校準仍由 advance_to 的
+        後續影格樣本完成。"""
         if (self.aligner.calibrated or self._audio_wall_start is None
                 or not self.enabled):
             return
+        t = float(t or 0.0)
+        if self._calib_attempts >= 2:
+            return
+        if (self._calib_attempts
+                and t - self._calib_last_t < 60.0):
+            return
+        self._calib_attempts += 1
+        self._calib_last_t = t
         try:
             raw = self._sample_fn(0.0)
         except Exception:
@@ -462,7 +491,7 @@ class NameStripTracker:
         else:
             wall = getattr(raw, "wall", None)
         if wall is not None:
-            self.aligner.add(0.0, wall, 0.0, self._audio_wall_start)
+            self._accept_wall_sample(0.0, wall)
 
     def advance_to(self, t):
         """依媒體時間（音訊座標）補抽到 t 的姓名條訊號。
@@ -472,7 +501,7 @@ class NameStripTracker:
         """
         if not self.enabled:
             return
-        self._ensure_calibrated()
+        self._ensure_calibrated(t)
         self.sample(self.aligner.to_yt(t))
 
     def start_background(self, start_t=0.0):
@@ -495,16 +524,42 @@ class NameStripTracker:
             self._thread.join(timeout=5)
             self._thread = None
 
+    def hit_count(self, t, side="left"):
+        """60 秒窗內該側成功命中格數（供短暫命中門檻稽核）。
+
+        t 為音訊時間座標；signals 存影像座標，查詢前統一換算。
+        """
+        yt_t = self.aligner.to_yt(t)
+        return sum(1 for s in self.signals
+                   if getattr(s, side)
+                   and yt_t - CONFIRM_WINDOW < s.t <= yt_t)
+
+    def name_count(self, t, name, side="left"):
+        """60 秒窗內同一姓名成功命中格數（短暫多格一致補位用）。
+
+        t 為音訊時間座標；signals 存影像座標，查詢前統一換算。
+        """
+        if not name:
+            return 0
+        yt_t = self.aligner.to_yt(t)
+        return sum(1 for s in self.signals
+                   if getattr(s, side) == name
+                   and yt_t - CONFIRM_WINDOW < s.t <= yt_t)
+
+    def _pair_at_yt(self, yt_t):
+        return (_smoothed(self.signals, "left", yt_t),
+                _smoothed(self.signals, "right", yt_t),
+                _confirmed(self.signals, "left", yt_t),
+                _confirmed(self.signals, "right", yt_t))
+
     def latest(self):
         return self.signals[-1] if self.signals else None
 
     def pair_at(self, t):
-        return (_smoothed(self.signals, "left", t),
-                _smoothed(self.signals, "right", t),
-                _confirmed(self.signals, "left", t),
-                _confirmed(self.signals, "right", t))
+        """t 為音訊時間座標；查詢前換算成影像座標再讀 signals。"""
+        return self._pair_at_yt(self.aligner.to_yt(t))
 
-    def boundary_near(self, t):
+    def _boundary_near_yt(self, yt_t):
         changes = []
         prev = ""
         for s in self.signals:
@@ -512,13 +567,17 @@ class NameStripTracker:
                 changes.append(s.t)
             if s.left:
                 prev = s.left
-        return any(abs(t - c) <= BOUNDARY_GUARD for c in changes)
+        return any(abs(yt_t - c) <= BOUNDARY_GUARD for c in changes)
+
+    def boundary_near(self, t):
+        """t 為音訊時間座標；交界保護帶以影像座標訊號判定。"""
+        return self._boundary_near_yt(self.aligner.to_yt(t))
 
     def arbitrate_at(self, t, voice_member, text=""):
-        self._ensure_calibrated()
+        self._ensure_calibrated(t)
         yt_t = self.aligner.to_yt(t)
         self.sample(yt_t)
-        questioner, respondent, conf_q, _conf_r = self.pair_at(yt_t)
+        questioner, respondent, conf_q, _conf_r = self._pair_at_yt(yt_t)
         notes = []
         if respondent:
             notes.append(f"姓名條備詢者：{respondent}")
@@ -526,7 +585,7 @@ class NameStripTracker:
             member, note = arbitrate(voice_member, questioner, "")
             notes.append("牆鐘未對齊，姓名條僅作整輪佐證")
             return member, "；".join(x for x in [note, *notes] if x)
-        if self.boundary_near(yt_t):
+        if self._boundary_near_yt(yt_t):
             notes.append("輪次交界保護帶，不做逐段歸屬修正")
             return voice_member, "；".join(notes)
         member, note = arbitrate(voice_member, questioner, conf_q)

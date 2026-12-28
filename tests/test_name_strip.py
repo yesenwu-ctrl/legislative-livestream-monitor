@@ -72,6 +72,11 @@ class WallClockTest(unittest.TestCase):
                          9 * 3600 + 46 * 60 + 55)
         self.assertEqual(parse_wall_clock("09:32:23"),
                          9 * 3600 + 32 * 60 + 23)
+        # OCR 常把冒號認成分號/全形冒號
+        self.assertEqual(parse_wall_clock("12-09-115 09;07:45"),
+                         9 * 3600 + 7 * 60 + 45)
+        self.assertEqual(parse_wall_clock("12-09-115 09：07：45"),
+                         9 * 3600 + 7 * 60 + 45)
         self.assertIsNone(parse_wall_clock("交通委員會"))
         self.assertIsNone(parse_wall_clock("25:99:99"))
 
@@ -133,6 +138,40 @@ class PairLockTest(unittest.TestCase):
         self.assertEqual(member, "許智傑")  # 未對齊不逐段修正
         self.assertIn("整輪佐證", note)
 
+    def test_audio_time_queries_convert_video_offset(self):
+        # offset=+1000（音訊 = 影像 + 1000）：正確音訊 t=2500 對應影像
+        # t=1500（洪孟楷）；舊寫法直接拿 t=2500 會讀到未來 2440–2500 的
+        # 陳素月（未來 15–16 分鐘的姓名條），不得再發生。
+        names = {}
+        for i in range(21):
+            names[1440 + i * 3] = "洪孟楷"
+            names[2440 + i * 3] = "陳素月"
+
+        def fn(t):
+            return StripSignal(t=t, left=names.get(t, ""),
+                               right="林宜敬", wall=36000.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn)
+        for t in sorted(names):
+            tr.sample(float(t))
+        tr.aligner.add(1440.0, 36000.0 + 1440.0, 2440.0,
+                       36000.0 + 1440.0)
+        self.assertEqual(tr.aligner.offset, 1000.0)
+        self.assertEqual(tr.pair_at(2500.0), ("洪孟楷", "林宜敬",
+                                             "洪孟楷", "林宜敬"))
+        self.assertEqual(tr.name_count(2500.0, "洪孟楷"), 20)
+        self.assertEqual(tr.name_count(2500.0, "陳素月"), 0)
+        self.assertTrue(tr.boundary_near(3440.0))
+        member, note = tr.arbitrate_at(2500.0, "許智傑")
+        self.assertEqual(member, "洪孟楷")
+        self.assertIn("依截圖修正", note)
+        from monitor.committee import IdentityLock
+        member, _note, ev = IdentityLock(roster=None, strip=tr).resolve(
+            2500.0, "洪孟楷")
+        self.assertEqual(member, "洪孟楷")
+        self.assertEqual(ev["strip_confirmed"], "洪孟楷")
+
 
 class AdvanceSamplingTest(unittest.TestCase):
     def test_advance_to_samples_every_interval_in_media_time(self):
@@ -187,6 +226,44 @@ class AdvanceSamplingTest(unittest.TestCase):
         self.assertEqual(tr.aligner.offset, -20.0)
         self.assertEqual(tr.aligner.to_yt(0.0), 20.0)
         self.assertFalse(tr.aligner.degraded(1.0))
+
+    def test_frame0_ocr_is_not_rerun_every_chunk_when_wall_missing(self):
+        # 牆鐘漏讀時不得每個 chunk 重抽 t=0（原 Bug 導致整場卡死）
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=None)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn,
+                              audio_wall_start=36000.0)
+        for i in range(1, 121):
+            tr.advance_to(float(i))
+        self.assertLessEqual(calls.count(0.0), 2,
+                             "t=0 校準最多嘗試 2 次，不可每 chunk 重跑")
+        self.assertGreaterEqual(len(calls), 30)
+
+    def test_single_bad_wall_reading_does_not_lock_offset(self):
+        # 單格 OCR 誤讀（例 05:57）不得讓 offset 鎖到影片外
+        calls = []
+
+        def fn(t):
+            calls.append(t)
+            if t == 0.0:
+                return StripSignal(t=t, left="", right="", wall=21466.0)
+            return StripSignal(t=t, left="洪孟楷", right="林宜敬",
+                               wall=36000.0 + t)
+
+        tr = NameStripTracker(legislators=LEGISLATORS, officials=OFFICIALS,
+                              interval=3.0, sample_fn=fn,
+                              audio_wall_start=36000.0)
+        for i in range(1, 10):
+            tr.advance_to(float(i))
+        self.assertTrue(tr.aligner.calibrated)
+        self.assertEqual(tr.aligner.offset, 0.0)
+        self.assertEqual(tr.aligner.to_yt(100.0), 100.0)
 
     def test_cli_align_flags(self):
         from monitor.cli import build_parser, validate_args

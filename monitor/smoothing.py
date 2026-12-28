@@ -1,5 +1,6 @@
 """順稿與雙重檢查（步驟2/3/5）：順稿、字詞檢查、語意檢查回圈。"""
 from __future__ import annotations
+from .resources import local_inference_lock
 import functools, json, os, re, unicodedata, urllib.request
 from .extract import readable
 
@@ -100,8 +101,9 @@ def _ollama(prompt,timeout=180,options=None):
     payload=json.dumps(body).encode()
     req=urllib.request.Request(OLLAMA_URL,data=payload,headers={"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as r:
-            return (json.loads(r.read().decode()).get("response") or "").strip()
+        with local_inference_lock("ollama_smoothing"):
+            with urllib.request.urlopen(req,timeout=timeout) as r:
+                return (json.loads(r.read().decode()).get("response") or "").strip()
     except Exception:
         return ""
 
@@ -175,6 +177,48 @@ def punctuate(text, timeout=120):
 
 
 _PUNCT_CHARS = set("，。、；：？！,.;:!?…")
+
+
+_TERMINAL_PUNCT = ("。", "！", "？", "!", "?", "…", "】", "」", "）")
+_INNER_PUNCT = "，。、；：？！,.;:!?…"
+
+
+def ensure_sentence_end(text):
+    """最小保證：非空文字若沒有句尾標點就補「。」（不改任何字）。"""
+    s = (text or "").strip()
+    if not s:
+        return s
+    if s.endswith(_TERMINAL_PUNCT):
+        return s
+    return s + "。"
+
+
+def needs_llm_punctuation(text):
+    """需要交給 LLM 補「內部」標點嗎？已含標點或太短就不呼叫，省延遲。"""
+    s = (text or "").strip()
+    if not s:
+        return False
+    if any(ch in s[1:-1] for ch in _INNER_PUNCT):
+        return False
+    body = s.rstrip("。！？!?…")
+    return len(body) >= 12 and not any(ch in body for ch in _INNER_PUNCT)
+
+
+def ensure_punctuation(text, timeout=30):
+    """卡片顯示層標點保證（2026-12-16 使用者要求）：所有文字都走這裡。
+
+    - 已有內部標點：只補句尾。
+    - 長句完全無標點：呼叫 LLM 只加標點（字元護欄在 punctuate 內），
+      失敗也至少補句尾，不改字／數字／人名。
+    """
+    src = (text or "").strip()
+    if not src:
+        return ""
+    if needs_llm_punctuation(src):
+        out = punctuate(src, timeout=timeout)
+        if out:
+            src = out.strip()
+    return ensure_sentence_end(src)
 
 
 def _transfer_punct(src, out):

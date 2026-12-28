@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .extract import summarize as rule_summarize
 from .notify import format_timestamp
+from .resources import local_inference_lock
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
 OLLAMA_MODEL = "qwen3.5:9b-mlx"
@@ -90,8 +91,9 @@ def _llm(prompt: str, timeout: int = 300) -> str:
                           "stream": False, "think": False}).encode()
     req = urllib.request.Request(OLLAMA_URL, data=payload,
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode()).get("response", "")
+    with local_inference_lock("ollama_detail"):
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode()).get("response", "")
 
 
 def _ok_facts(text: str, source: str) -> bool:

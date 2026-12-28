@@ -177,10 +177,16 @@ class IdentityResponderTests(unittest.TestCase):
     def test_identity_priority_ivod_over_strip_over_voice(self):
         lock = IdentityLock()
         name, ev = lock.resolve(10, voice_member="羅廷瑋",
-                                strip_confirmed="邱鎮軍",
+                                strip_confirmed="陳雪生",
                                 ivod_speaking="陳雪生")
         self.assertEqual(name, "陳雪生")
         self.assertIn("IVOD", ev)
+        # 019 規則：IVOD 與姓名條不一致時不硬標（待核對）
+        name_conflict, ev_conflict = lock.resolve(
+            11, voice_member="羅廷瑋", strip_confirmed="邱鎮軍",
+            ivod_speaking="陳雪生")
+        self.assertEqual(name_conflict, "委員（未辨識）")
+        self.assertIn("待核對", ev_conflict)
         lock2 = IdentityLock()
         name, _ = lock2.resolve(10, voice_member="羅廷瑋",
                                 strip_confirmed="邱鎮軍")

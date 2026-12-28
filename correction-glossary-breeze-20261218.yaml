@@ -1,0 +1,31 @@
+# 校正詞典 Breeze 逐字稿重挖（2026-12-18）
+# 來源場次：
+#   1) 2026-12-16 經濟委員會 Breeze-ASR 逐字稿（data/db/1216-經濟.db，1,720 段）12 條
+#   2) 2026-11-18 交通委員會 Breeze-ASR 抽樣（3700-4270s、5280-5810s）9 條
+#   3) 2026-11-18 交通委員會 ASR 降級觀察 3 條
+# 共新增 24 條，已同步 keywords.yaml corrections（僅比對/顯示層，原文保留）
+entries:
+  - {wrong: 林楚英, correct: 林楚茵, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 鄭天才, correct: 鄭天財, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 賴瑞蓉, correct: 賴瑞隆, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 賴瑞榮, correct: 賴瑞隆, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 邱怡瑩, correct: 邱議瑩, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 龔明欣, correct: 龔明鑫, category: 人名, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 投資底減, correct: 投資抵減, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 投資低減, correct: 投資抵減, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 中小為企業, correct: 中小微企業, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 租車優惠, correct: 租稅優惠, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 產狀條例, correct: 產創條例, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 轉型升息, correct: 轉型升級, category: 法制, action: auto, source_session: "2026-12-16 經濟委員會 Breeze"}
+  - {wrong: 陳慶龍, correct: 陳清龍, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 Breeze 3700-4270s"}
+  - {wrong: 蘇澳部, correct: 數發部, category: 機關, action: auto, source_session: "2026-11-18 交通委員會 Breeze 3700-4270s"}
+  - {wrong: 治安院, correct: 資安院, category: 機關, action: auto, source_session: "2026-11-18 交通委員會 Breeze 3700-4270s"}
+  - {wrong: 趙薇, correct: 召集委員, category: 稱謂, action: auto_with_context, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 盧明哲, correct: 魯明哲, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 賴斯堡, correct: 賴士葆, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 周若華, correct: 邱若華, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 陳清德, correct: 陳金德, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 定期化契約, correct: 定型化契約, category: 法制, action: auto, source_session: "2026-11-18 交通委員會 Breeze 5280-5810s"}
+  - {wrong: 蘇阿布, correct: 數發部, category: 機關, action: auto, source_session: "2026-11-18 交通委員會 ASR 降級觀察"}
+  - {wrong: 樹正司, correct: 數位政府司, category: 機關, action: auto, source_session: "2026-11-18 交通委員會 ASR 降級觀察"}
+  - {wrong: 邱樂華, correct: 邱若華, category: 人名, action: auto, source_session: "2026-11-18 交通委員會 ASR 降級觀察"}

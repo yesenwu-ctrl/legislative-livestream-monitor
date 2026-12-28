@@ -23,21 +23,33 @@ from .storage import Store
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class _SkipCommitteeSummary(Exception):
-    pass
-
-
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="monitor",
         description="立法院直播即時轉錄監測（原型 v5：主控台提醒＋LINE 推播）",
     )
-    src = p.add_mutually_exclusive_group(required=True)
+    src = p.add_mutually_exclusive_group(required=False)
     src.add_argument("--url", help="YouTube 直播或重播連結")
     src.add_argument("--file", help="本機音訊/影片檔（例如下載好的重播）")
     src.add_argument("--text-file",
                      help="已轉錄文字檔（測試提醒層用，不經 ASR；"
                           "行首可用 [秒] 或 秒<TAB> 標時間）")
+    src.add_argument("--replay-db",
+                     help="回放既有 DB 的逐字段落（不重跑 ASR；"
+                          "用 --replay-session 指定 session）")
+    p.add_argument("--replay-session", type=int, default=None,
+                   help="--replay-db 要回放的 session id（預設最後一個）")
+    p.add_argument("--chair", default="",
+                   help="本場會議主席全名（例：林俊憲）；未給時讀名冊 chair／唯一召委")
+    p.add_argument("--timing-log", default=None,
+                   help="每動作起訖時間 CSV（identity/structured/persist_card/notify…）")
+    p.add_argument("--ivod-page", default=None,
+                   help="IVOD 直播單一會議頁 URL（/Live/Single/…）：啟用 IVOD "
+                        "即時發言名單為身分仲裁最高優先（直播限定）")
+    p.add_argument("--ivod-poll-seconds", type=float, default=60.0,
+                   help="IVOD 發言名單輪詢間隔秒數（預設 60）")
+    p.add_argument("--no-post-summary", action="store_true",
+                   help="不自動執行會後摘要 LLM（只產 DB 與已存要點）")
     p.add_argument("--source-url", default=None,
                    help="提醒連結的來源 URL（--text-file/--file 時用，"
                         "例如對應的 YouTube 重播連結）")
@@ -135,33 +147,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--punctuate", action="store_true",
                    help="提醒段落顯示前用 LLM 只加標點（約 1–3 秒/則；"
                         "改字就退回原文+句號。原文 DB 不變）")
+    p.add_argument("--meeting-type", choices=["committee", "plenary", "budget"],
+                   default="committee",
+                   help="會議模式：committee（預設）／plenary（院會）／budget（預算審查）")
+    p.add_argument("--plenary-config", default=str(ROOT / "plenary-mode.yaml"))
+    p.add_argument("--plenary-out-dir", default=None)
+    p.add_argument("--budget-config", default=str(ROOT / "budget-mode.yaml"))
+    p.add_argument("--budget-out-dir", default=None)
+    p.add_argument("--no-filter", action="store_true")
+    p.add_argument("--initial-stage", default=None)
+    p.add_argument("--plenary-no-llm", action="store_true")
+    p.add_argument("--plenary-heartbeat", type=float, default=60.0)
     p.add_argument("--no-structured", dest="structured", action="store_false",
                    help="關閉【質詢重點】【受質詢人回應】的 LLM 結構化摘錄"
                         "（預設開啟；Ollama 失敗自動退回規則摘錄）")
-    p.add_argument("--meeting-type",
-                   choices=["committee", "plenary", "budget"],
-                   default="committee",
-                   help="會議模式：committee（預設，既有委員會/法案審查不動）"
-                        "／plenary（院會總質詢：左右相反、階段守門、兩層卡）"
-                        "／budget（預算審查：逐案科目卡、凍結刪減保留主決議）")
-    p.add_argument("--budget-config", default=str(ROOT / "budget-mode.yaml"),
-                   help="預算審查模式設定檔（budget-mode.yaml）")
-    p.add_argument("--budget-out-dir", default=None,
-                   help="預算審查模式輸出資料夾")
-    p.add_argument("--plenary-config", default=str(ROOT / "plenary-mode.yaml"),
-                   help="院會模式設定檔（plenary-mode.yaml）")
-    p.add_argument("--plenary-out-dir", default=None,
-                   help="院會模式輸出資料夾（cards.md / timing.csv / heartbeat.log…）")
-    p.add_argument("--no-filter", action="store_true",
-                   help="院會模式 12/18 覆蓋：不設過濾，每人每輪都發完整卡、"
-                        "強弱訊號都發即時提示（非質詢階段仍不發卡）")
-    p.add_argument("--initial-stage", default=None,
-                   help="院會模式開播時已知階段（national_forum/policy_qa/"
-                        "discussion/recess），立即發階段提示")
-    p.add_argument("--plenary-no-llm", action="store_true",
-                   help="院會模式不呼叫 LLM，全部規則式摘錄（測試用）")
-    p.add_argument("--plenary-heartbeat", type=float, default=60.0,
-                   help="院會模式心跳 log 間隔秒數（預設 60）")
     line.add_argument("--line-meeting", default="",
                       help="卡片標題的會議名稱（例如 交通委員會 115/11/18）")
     # v4: --hotwords-prompt removed. Per-segment hotword
@@ -178,6 +177,11 @@ def validate_args(parser: argparse.ArgumentParser, args) -> None:
             parser.error("--vad silero 需要 silero-vad（含 torch）；"
                          "安裝：pip install silero-vad。"
                          "未安裝時請用 --vad energy，不會靜默降級")
+    if not any((getattr(args, k, None) for k in
+                ("url", "file", "text_file", "replay_db"))):
+        parser.error("需指定 --url、--file、--text-file 或 --replay-db 之一")
+    if args.replay_db and (args.max_seconds is not None):
+        parser.error("--replay-db 不支援 --max-seconds（不會靜默忽略）")
     if args.text_file and args.max_seconds is not None:
         parser.error("--text-file 不支援 --max-seconds（不會靜默忽略）")
     if args.text_file and args.no_asr:
@@ -259,10 +263,25 @@ def main(argv: list[str] | None = None) -> int:
             _m = [str(x) for x in (_d.get("members") or []) if x]
             if _m:
                 roster.committee_members = _m
+            _conv = [str(x) for x in (_d.get("conveners") or []) if x]
+            if _conv:
+                roster.chairs = _conv
+            _chair = str(_d.get("chair") or "").strip()
+            if _chair:
+                roster.chair = _chair
+            elif len(_conv) == 1:
+                roster.chair = _conv[0]
+    if getattr(args, "chair", ""):
+        if roster is None:
+            roster = NameRoster([], [], [])
+        roster.chair = args.chair.strip()
     store = Store(args.db)
-    source = args.url or args.file or args.text_file
+    source = (args.url or args.file or args.text_file or
+              f"replay:{args.replay_db}")
+    is_replay = bool(getattr(args, "replay_db", None))
     session_id = store.start_session(
-        source, model=None if (args.no_asr or args.text_file) else args.model)
+        source, model=None if (args.no_asr or args.text_file or is_replay)
+        else args.model)
     print(f"session #{session_id} 來源：{source}  DB：{args.db}")
     try:
         built = build_notifier(args, store)
@@ -281,11 +300,7 @@ def main(argv: list[str] | None = None) -> int:
         out_dir = (Path(args.budget_out_dir) if args.budget_out_dir
                    else Path("outputs") /
                    f"budget-{_dt.now().strftime('%Y%m%d-%H%M%S')}")
-        gsend = None
-        if gchat_notifier is not None:
-            gsend = gchat_notifier.client.send
-            print(f"Google Chat：{'乾跑' if args.gchat_dry_run else '啟用'}"
-                  f"（webhook={'有' if gchat_notifier.client.webhook_url else '無'}）")
+        gsend = gchat_notifier.client.send if gchat_notifier is not None else None
         lsend = None
         ltarget = ""
         if line_notifier is not None and line_notifier.config.enabled:
@@ -294,9 +309,6 @@ def main(argv: list[str] | None = None) -> int:
             lclient = line_notifier.client
             def lsend(text, _c=lclient, _t=ltarget):
                 return _c.push(_t, [{"type": "text", "text": text[:4900]}])
-            print(f"LINE：啟用（target={'group' if ltarget == lcfg.group_id else 'user'}）")
-        else:
-            print("[預算審查] LINE 未啟用（只推 Google Chat／本機）")
         plenary_session = BudgetReviewSession(
             bcfg, store=store, session_id=session_id,
             gchat_send=gsend, line_send=lsend, line_target=ltarget,
@@ -304,12 +316,11 @@ def main(argv: list[str] | None = None) -> int:
             source_url=(args.source_url or args.url or args.file
                         or args.text_file or ""),
             video_url=(args.source_url or args.url or args.screen_video or ""),
-            meeting=args.line_meeting or "交通委員會 115/12/28 預算審查",
+            meeting=args.line_meeting or "交通委員會預算審查",
             heartbeat_seconds=args.plenary_heartbeat)
         plenary_session.heartbeat(force=True)
-        print(f"[預算審查] 模式={bcfg.mode_label} 輸出={out_dir} "
-              f"主機關={bcfg.primary_agency} 逐案卡片（凍結/刪減/保留/主決議/照列）")
-    if getattr(args, "meeting_type", "committee") == "plenary":
+        print(f"[預算審查] 輸出={out_dir} 主機關={bcfg.primary_agency}")
+    elif getattr(args, "meeting_type", "committee") == "plenary":
         from .plenary import (PlenaryConfig, PlenarySession, STAGE_LABELS,
                               format_hms)
         from datetime import datetime as _dt
@@ -317,48 +328,86 @@ def main(argv: list[str] | None = None) -> int:
         out_dir = (Path(args.plenary_out_dir) if args.plenary_out_dir
                    else Path("outputs") /
                    f"plenary-{_dt.now().strftime('%Y%m%d-%H%M%S')}")
-        gsend = None
-        if gchat_notifier is not None:
-            gsend = gchat_notifier.client.send
-            print(f"Google Chat：{'乾跑' if args.gchat_dry_run else '啟用'}"
-                  f"（webhook={'有' if gchat_notifier.client.webhook_url else '無'}）")
-        else:
-            print("[院會] 未加 --gchat／--gchat-dry-run：只寫本機檔案")
+        gsend = gchat_notifier.client.send if gchat_notifier is not None else None
         plenary_session = PlenarySession(
             pcfg, gchat_send=gsend, out_dir=out_dir,
             source_url=(args.source_url or args.url or args.file
                         or args.text_file or ""),
-            video_url=(args.source_url or args.screen_video or args.url or ""),
+            video_url=(args.source_url or args.url or args.screen_video or ""),
             no_filter=True if args.no_filter else None,
             enable_llm=not args.plenary_no_llm,
             heartbeat_seconds=args.plenary_heartbeat)
         if args.initial_stage:
             st = args.initial_stage
             plenary_session.stage_gate.current = st
-            plenary_session.stage_gate.basis = "開播時段（CLI --initial-stage）"
-            stamp = format_hms(0)
-            notice = (f"【階段】{STAGE_LABELS.get(st, st)}開始 {stamp}"
-                      f"（開播時段）")
-            plenary_session.stage_log.append({
-                "t": 0.0, "wall": plenary_session.clock(), "stage": st,
-                "basis": "開播時段（CLI --initial-stage）"})
-            ok = plenary_session.send_text(notice)
-            print(f"[院會] 階段提示已送：{notice}（{'成功' if ok else '失敗'}）")
+            notice = f"【階段】{STAGE_LABELS.get(st, st)}開始 00:00:00（開播時段）"
+            plenary_session.send_text(notice)
         plenary_session.heartbeat(force=True)
-        print(f"[院會] 模式={pcfg.mode_label} 輸出={out_dir} "
-              f"no_filter={plenary_session.no_filter} "
-              f"line={plenary_session.line_enabled} 摘錄=GLM-5.3→本機→規則")
-
+    replay_rows = None
+    ivod_client = None
+    if getattr(args, "ivod_page", None):
+        from .ivod_speech import make_ivod_client_from_page
+        ivod_client = make_ivod_client_from_page(
+            args.ivod_page, poll_interval=args.ivod_poll_seconds)
+        if ivod_client is not None:
+            print("IVOD 發言名單：已啟用（最高身分仲裁優先）")
     try:
-        if args.text_file:
-            stats = run_text_file(args.text_file, keywords=keywords,
+        if is_replay:
+            import sqlite3 as _sqlite3
+            con = _sqlite3.connect(args.replay_db)
+            sid_rep = args.replay_session
+            if sid_rep is None:
+                row = con.execute(
+                    "SELECT id FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+                sid_rep = row[0] if row else 1
+            replay_rows = con.execute(
+                "SELECT start_sec, end_sec, text FROM segments"
+                " WHERE session_id = ? AND text != '' ORDER BY start_sec",
+                (sid_rep,)).fetchall()
+            con.close()
+            print(f"回放 DB：{args.replay_db} session={sid_rep} "
+                  f"段落 {len(replay_rows)} 段（不重跑 ASR）")
+            if not replay_rows:
+                raise RuntimeError(f"回放 DB 無逐字段落：{args.replay_db}")
+            transcriber = None
+            chunks = iter([])
+            screen_tracker = None
+            if args.screen_id and args.screen_video:
+                from .name_strip import NameStripTracker, parse_wall_clock
+                audio_wall_start = (parse_wall_clock(args.audio_wall_start)
+                                    if args.audio_wall_start else None)
+                screen_tracker = NameStripTracker(
+                    args.screen_video,
+                    legislators=(getattr(roster, "committee_members", None)
+                                 or getattr(roster, "all_members", None)
+                                 or []),
+                    officials=getattr(roster, "officials", None) or [],
+                    interval=args.screen_interval,
+                    screen_offset=(args.screen_offset
+                                   if args.screen_offset is not None else 0.0),
+                    audio_wall_start=audio_wall_start)
+            stats = run_pipeline(
+                chunks, keywords=keywords, store=store,
+                session_id=session_id,
+                source_url=args.source_url or args.url,
+                transcriber=transcriber, vad="energy",
+                time_offset=args.time_offset, notifier=notifier,
+                roster=roster, latency_log=args.latency_log,
+                official=args.official,
+                followup_seconds=args.followup_seconds,
+                structured=args.structured, punctuate=args.punctuate,
+                plenary=plenary_session,
+                screen_tracker=screen_tracker, ivod_client=ivod_client,
+                timing_log=args.timing_log, replay_segments=replay_rows)
+        elif args.text_file:
+            stats = run_text_file(plenary=plenary_session,
+                                  path=args.text_file, keywords=keywords,
                                   store=store, session_id=session_id,
                                   source_url=args.source_url,
                                   time_offset=args.time_offset,
                                   notifier=notifier, roster=roster,
                                   latency_log=args.latency_log,
-                                  official=args.official,
-                                  plenary=plenary_session)
+                                  official=args.official)
         else:
             transcriber = None
             if not args.no_asr:
@@ -379,62 +428,62 @@ def main(argv: list[str] | None = None) -> int:
                                                 realtime=args.realtime,
                                                 start_seconds=args.start_seconds))
             screen_tracker = None
-            if args.screen_id and args.screen_video:
+            strip_video = args.screen_video
+            # 姓名條預設開：YouTube 來源本身就是國會頻道 overlay；
+            # 影片檔若沒指定 --screen-video 也以同檔取姓名條
+            if (not strip_video and args.screen_id and args.url):
+                strip_video = args.url
+            if (not strip_video and args.screen_id and args.file
+                    and Path(args.file).suffix.lower() in
+                    (".mp4", ".mkv", ".webm", ".mov", ".ts")):
+                strip_video = args.file
+            if args.screen_id and strip_video:
                 # v14 影像新模式：YT 左右姓名條＋牆鐘對齊 IVOD 音源
                 from .name_strip import NameStripTracker, parse_wall_clock
                 screen_offset = args.screen_offset
                 if screen_offset is None:
                     same_file = bool(
                         args.file and
-                        Path(args.screen_video).resolve()
+                        Path(strip_video).resolve()
                         == Path(args.file).resolve())
                     same_url = bool(args.url
-                                    and args.url == args.screen_video)
+                                    and args.url == strip_video)
                     if same_file or same_url:
                         screen_offset = 0.0
                 audio_wall_start = (parse_wall_clock(args.audio_wall_start)
                                     if args.audio_wall_start else None)
+                is_live = bool(args.url and (".m3u8" in args.url
+                                             or "youtube.com" in args.url
+                                             or "youtu.be" in args.url))
                 if (plenary_session is not None
                         and getattr(args, "meeting_type", "") == "plenary"):
                     pcfg = plenary_session.cfg
-                    layout_cfg = (pcfg.crops.get("plenary") or {})
-                    stage_box = (pcfg.crops.get("stage_label")
-                                 or pcfg.crops.get("stage_label_box_plenary"))
-                    sub_box = (pcfg.crops.get("subtitles")
-                               or pcfg.crops.get("subtitle_box_plenary"))
-                    dg_names = []
-                    for _roles in (pcfg.director_generals or {}).values():
-                        if isinstance(_roles, dict):
-                            dg_names += [str(v) for v in _roles.values()]
-                    is_live = bool(args.url and (".m3u8" in args.url
-                                                 or "youtube.com" in args.url
-                                                 or "youtu.be" in args.url))
+                    dg = [str(v) for r in (pcfg.director_generals or {}).values()
+                          if isinstance(r, dict) for v in r.values()]
                     screen_tracker = NameStripTracker(
-                        args.screen_video,
-                        legislators=(getattr(roster, "all_members", None)
-                                     or []),
-                        officials=pcfg.officials_names + dg_names,
+                        strip_video,
+                        legislators=(getattr(roster, "all_members", None) or []),
+                        officials=pcfg.officials_names + dg,
                         interval=args.screen_interval,
                         screen_offset=screen_offset,
                         audio_wall_start=audio_wall_start,
-                        layout="plenary", crops=layout_cfg,
-                        stage_ocr=True, stage_box=stage_box,
-                        subtitle_box=sub_box, live=is_live,
+                        layout="plenary",
+                        crops=(pcfg.crops.get("plenary") or {}),
+                        stage_ocr=True,
+                        stage_box=pcfg.crops.get("stage_label"),
+                        subtitle_box=pcfg.crops.get("subtitles"),
+                        live=is_live,
                         left_title_map=pcfg.left_title_map())
                 else:
-                    is_live = bool(args.url and (".m3u8" in args.url
-                                                 or "youtube.com" in args.url
-                                                 or "youtu.be" in args.url))
                     screen_tracker = NameStripTracker(
-                        args.screen_video,
+                        strip_video,
                         legislators=(getattr(roster, "committee_members", None)
                                      or getattr(roster, "all_members", None)
                                      or []),
                         officials=getattr(roster, "officials", None) or [],
                         interval=args.screen_interval,
                         screen_offset=screen_offset,
-                        audio_wall_start=audio_wall_start,
-                        live=is_live)
+                        audio_wall_start=audio_wall_start, live=is_live)
             elif args.screen_id:
                 from .screen_tracker import ScreenTracker
                 screen_tracker = ScreenTracker(
@@ -456,6 +505,8 @@ def main(argv: list[str] | None = None) -> int:
                 structured=args.structured,
                 punctuate=args.punctuate,
                 screen_tracker=screen_tracker,
+                ivod_client=ivod_client,
+                timing_log=args.timing_log,
                 plenary=plenary_session,
             )
     except KeyboardInterrupt:
@@ -471,19 +522,15 @@ def main(argv: list[str] | None = None) -> int:
         if plenary_session is not None:
             try:
                 plenary_session.flush()
-                print(f"[院會] 已寫出：{plenary_session.out_dir}"
-                      f"（輪末卡 {plenary_session.cards_sent}、即時提示 "
-                      f"{plenary_session.hints_sent}、ASR 段 "
-                      f"{plenary_session.asr_segments}）")
+                print(f"[模式] 已寫出：{plenary_session.out_dir}")
             except Exception as exc:
-                print(f"[警告] 院會收尾輸出失敗：{exc!r}", file=sys.stderr)
+                print(f"[警告] 模式收尾失敗：{exc!r}", file=sys.stderr)
         # 會後彙整自動觸發（第2階段）：主流程結束必產出，不需人工另跑
         try:
-            if plenary_session is not None:
-                raise _SkipCommitteeSummary()
             from .turn_summary import (update_alert_summaries, load_alert_rows,
                                        build_combined_md)
-            update_alert_summaries(store, session_id)
+            if not getattr(args, "no_post_summary", False):
+                update_alert_summaries(store, session_id)
             rows = load_alert_rows(store, session_id)
             out_dir = Path("data/summaries"); out_dir.mkdir(parents=True, exist_ok=True)
             md_path = out_dir / f"質詢重點彙整-session{session_id}.md"
@@ -494,8 +541,6 @@ def main(argv: list[str] | None = None) -> int:
                 line_notifier.notify_text(
                     f"【會後彙整完成】{args.line_meeting} 共 {len(rows)} 則質詢重點，"
                     f"彙整檔已產出。")
-        except _SkipCommitteeSummary:
-            pass
         except Exception as exc:
             import sys as _sys
             print(f"[警告] 會後彙整失敗：{exc!r}", file=_sys.stderr)

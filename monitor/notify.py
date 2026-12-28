@@ -34,10 +34,18 @@ class Alert:
 
 
 def format_timestamp(seconds: float) -> str:
+    """統一 HH:MM:SS（卡片／報告同一格式）。"""
     total = int(seconds)
     h, rem = divmod(total, 3600)
     m, s = divmod(rem, 60)
-    return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+    return f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def format_keywords(keywords) -> str:
+    """人讀關鍵詞列：數發部、電子商務（禁止 Python list 字面）。"""
+    if isinstance(keywords, str):
+        return keywords
+    return "、".join(str(k) for k in (keywords or []) if str(k)) or "—"
 
 
 _YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com",

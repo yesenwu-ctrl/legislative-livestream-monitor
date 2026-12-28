@@ -42,6 +42,26 @@ class AlertFormatTests(unittest.TestCase):
         self.assertIn("480萬", out["points"][0])
 
 
+    def test_chinese_numerals_normalized_and_wrong_summary_dropped(self):
+        raw = {
+            "summary": "91APP 事件影響約四十八萬消費者。資安署已啟動調查。",
+            "points": ["91APP 於十月十六日公告，影響一千三百二十九個品牌、"
+                       "約四百八十萬消費者，每日約二百八十萬次攻擊"],
+            "responders": []}
+        src = ("91APP 在10月16號公告，1329個品牌約480萬消費者受影響，"
+               "每日約280萬次攻擊")
+        with patch.object(alert_format, "gemini_structure", return_value=None), \
+                patch.object(alert_format, "llm_structure", return_value=raw):
+            out = alert_format.structure(src, ["91APP"])
+        alert_format.guard_role_reversal(out, src, officials=["林宜敬"],
+                                         questioner="萬美玲")
+        self.assertIn("1329", out["points"][0])
+        self.assertIn("480萬", out["points"][0])
+        self.assertIn("280萬", out["points"][0])
+        self.assertIn("10月16", out["points"][0])
+        self.assertIn("91APP", out["points"][0])
+        self.assertNotIn("48萬", out.get("summary") or "")
+
     def test_structure_tw_and_drop_empty_responders(self):
         raw = {"points": ["合并简列 950 万科目自行调整并冻结 10%"],
                "responders": [
